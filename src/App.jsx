@@ -18,30 +18,19 @@ import {
   Heart,
   MessageCircle,
   ExternalLink,
-  Filter,
   ChevronRight,
   CheckCircle2,
-  AlertCircle,
   Sparkles,
   Utensils,
-  ShoppingBag,
   ChefHat,
-  TrendingUp,
-  Award,
-  SlidersHorizontal,
-  Map as MapIcon,
-  LayoutGrid,
   X,
-  Send,
   RotateCcw,
   Share2,
   Edit3,
   Scale,
   Activity,
   Info,
-  Coffee,
-  Soup,
-  Salad
+  UserCheck
 } from 'lucide-react';
 
 // ============================================================================
@@ -276,9 +265,7 @@ const INITIAL_RESTAURANTS = [
   }
 ];
 
-// Budget Meal Items across 3 Sources: Restaurant, 7-Eleven, Homemade
 const BUDGET_ITEMS = [
-  // 1. ร้านอาหารรอบ มศว
   {
     id: 'b-1',
     name: 'ข้าวราดแกง 2 อย่าง (ตึกไข่ดาว)',
@@ -354,8 +341,6 @@ const BUDGET_ITEMS = [
     tag: 'อิ่มพอดี 50 บาท',
     image: 'https://images.unsplash.com/photo-1555126634-323283e090fa?auto=format&fit=crop&w=400&q=80'
   },
-
-  // 2. ร้านสะดวกซื้อ 7-Eleven
   {
     id: 'b-6',
     name: 'อกไก่นุ่มพริกไทยดำ + ข้าวไรซ์เบอร์รี่ (7-Eleven)',
@@ -416,8 +401,6 @@ const BUDGET_ITEMS = [
     tag: 'สะดวก 24 ชม.',
     image: 'https://images.unsplash.com/photo-1562565652-a0d8f0c59eb4?auto=format&fit=crop&w=400&q=80'
   },
-
-  // 3. ทำกินเองประหยัดงบ (หอพัก/คอนโด)
   {
     id: 'b-10',
     name: 'ข้าวอกไก่ผัดผักรวมทำเอง (เฉลี่ยต่อมื้อ)',
@@ -538,17 +521,17 @@ const INITIAL_COMMUNITY_POSTS = [
 ];
 
 const INITIAL_USER_PROFILE = {
-  name: 'ณัฐพล ใจดี (นนท์)',
-  faculty: 'วิทยาลัยนวัตกรรมสื่อสารสังคม ปี 3',
-  bio: 'นิสิต มศว สายประหยัด ชอบวิ่งรอบสนาม มศว ตอนเย็น เป้าหมายคือคุมงบวันละ 180 บาท และสร้างกล้ามเนื้อ!',
+  name: '',
+  faculty: 'วิทยาลัยนวัตกรรมสื่อสารสังคม',
+  bio: 'นิสิต มศว สายประหยัด เน้นกินคุ้ม สุขภาพดี',
   dailyBudget: 180,
   gender: 'male',
-  age: 21,
-  height: 174,
-  weight: 68,
-  activityLevel: 'moderate', // sedentary, light, moderate, active
-  goal: 'maintain', // lose, maintain, gain
-  preferences: ['ประหยัดงบ', 'โปรตีนสูง', 'ไม่หวาน', 'อาหารตามสั่ง']
+  age: 20,
+  height: 170,
+  weight: 65,
+  activityLevel: 'moderate',
+  goal: 'maintain',
+  preferences: ['ประหยัดงบ', 'โปรตีนสูง', 'ไม่หวาน']
 };
 
 const INITIAL_FOOD_LOG = [
@@ -592,22 +575,6 @@ const INITIAL_WORKOUTS = [
     calories: 240,
     date: 'เมื่อวาน',
     note: 'เล่นอกและหลัง ฟิตเนส มศว'
-  },
-  {
-    id: 'wo-3',
-    type: 'เดิน (Walking)',
-    duration: 40,
-    calories: 160,
-    date: '2 วันที่แล้ว',
-    note: 'เดินจาก BTS อโศก เข้าตึกเรียน + เดินตลาดนัด'
-  },
-  {
-    id: 'wo-4',
-    type: 'อื่นๆ (แบดมินตัน/กีฬา)',
-    duration: 60,
-    calories: 380,
-    date: '4 วันที่แล้ว',
-    note: 'ตีแบดกับเพื่อนที่อาคารพลศึกษา'
   }
 ];
 
@@ -621,15 +588,257 @@ const WEEKLY_CALORIE_HISTORY = [
 ];
 
 // ============================================================================
+// ONBOARDING SCREEN (หน้ากรอกข้อมูลเริ่มต้นก่อนเข้าใช้งานหน้าเว็บหลัก)
+// ============================================================================
+
+function OnboardingScreen({ profile, onCompleteOnboarding }) {
+  const [formData, setFormData] = useState({
+    name: profile.name || '',
+    faculty: profile.faculty || 'วิทยาลัยนวัตกรรมสื่อสารสังคม',
+    gender: profile.gender || 'male',
+    age: profile.age || 20,
+    weight: profile.weight || 65,
+    height: profile.height || 170,
+    dailyBudget: profile.dailyBudget || 180,
+    activityLevel: profile.activityLevel || 'moderate',
+    goal: profile.goal || 'maintain'
+  });
+
+  // คำนวณ BMI และ TDEE แบบสดๆ ให้เห็นในหน้าฟอร์มทันที
+  const livePreview = useMemo(() => {
+    const w = Math.max(20, Number(formData.weight) || 60);
+    const h = Math.max(100, Number(formData.height) || 170);
+    const age = Math.max(10, Number(formData.age) || 20);
+    const hMeter = h / 100;
+    const bmi = (w / (hMeter * hMeter)).toFixed(1);
+
+    let bmiLabel = 'สมส่วน';
+    if (bmi < 18.5) bmiLabel = 'ผอม / น้ำหนักน้อย';
+    else if (bmi >= 23 && bmi < 25) bmiLabel = 'ท้วม / เริ่มเกินเกณฑ์';
+    else if (bmi >= 25) bmiLabel = 'น้ำหนักเกิน';
+
+    const baseBmr = 10 * w + 6.25 * h - 5 * age + (formData.gender === 'male' ? 5 : -161);
+    const mult = { sedentary: 1.2, light: 1.375, moderate: 1.55, active: 1.725 }[formData.activityLevel] || 1.375;
+    let tdee = Math.round(baseBmr * mult);
+    if (formData.goal === 'lose') tdee = Math.max(1200, tdee - 400);
+    if (formData.goal === 'gain') tdee = tdee + 300;
+
+    return { bmi, bmiLabel, tdee };
+  }, [formData]);
+
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    const cleanedName = formData.name.trim() || 'นิสิต มศว';
+    onCompleteOnboarding({
+      ...profile,
+      ...formData,
+      name: cleanedName,
+      age: Number(formData.age) || 20,
+      weight: Number(formData.weight) || 65,
+      height: Number(formData.height) || 170,
+      dailyBudget: Number(formData.dailyBudget) || 180
+    });
+  };
+
+  return (
+    <div className="min-h-screen bg-gradient-to-br from-[#FAF8F5] via-[#F2F7F4] to-[#E8F3EC] flex items-center justify-center p-4 py-8">
+      <div className="max-w-2xl w-full bg-white rounded-3xl shadow-xl border border-emerald-900/10 overflow-hidden">
+        {/* Top Banner */}
+        <div className="bg-gradient-to-r from-[#1B4332] to-[#2D6A4F] text-white p-6 sm:p-8">
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 text-xs font-medium text-[#D8F3DC] mb-3">
+            <UserCheck className="w-3.5 h-3.5 text-[#F77F00]" />
+            <span>ตั้งค่าข้อมูลก่อนเริ่มใช้งาน Eat Around SWU</span>
+          </div>
+          <h1 className="text-2xl sm:text-3xl font-bold">ยินดีต้อนรับสู่ Eat Around SWU</h1>
+          <p className="text-xs sm:text-sm text-emerald-100/90 mt-1.5">
+            กรอกข้อมูลเบื้องต้นเพียงครั้งเดียว ระบบจะคำนวณค่า BMI, พลังงานที่ควรได้รับต่อวัน และงบอาหารให้เหมาะกับคุณทันที
+          </p>
+        </div>
+
+        {/* Form Body */}
+        <form onSubmit={handleSubmit} className="p-6 sm:p-8 space-y-5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs sm:text-sm">
+            <div>
+              <label className="font-semibold text-slate-700 block mb-1.5">ชื่อ / ชื่อเล่น *</label>
+              <input
+                type="text"
+                required
+                value={formData.name}
+                onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                placeholder="เช่น นนท์ / ณัฐพล"
+                className="w-full px-3.5 py-2.5 rounded-xl bg-[#FAF8F5] border border-slate-200 focus:outline-none focus:border-[#1B4332]"
+              />
+            </div>
+
+            <div>
+              <label className="font-semibold text-slate-700 block mb-1.5">คณะ / สาขา</label>
+              <input
+                type="text"
+                value={formData.faculty}
+                onChange={(e) => setFormData({ ...formData, faculty: e.target.value })}
+                placeholder="เช่น คณะบริหารธุรกิจเพื่อสังคม"
+                className="w-full px-3.5 py-2.5 rounded-xl bg-[#FAF8F5] border border-slate-200 focus:outline-none focus:border-[#1B4332]"
+              />
+            </div>
+
+            <div>
+              <label className="font-semibold text-slate-700 block mb-1.5">เพศ</label>
+              <select
+                value={formData.gender}
+                onChange={(e) => setFormData({ ...formData, gender: e.target.value })}
+                className="w-full px-3.5 py-2.5 rounded-xl bg-[#FAF8F5] border border-slate-200 focus:outline-none focus:border-[#1B4332]"
+              >
+                <option value="male">ชาย</option>
+                <option value="female">หญิง</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="font-semibold text-slate-700 block mb-1.5">อายุ (ปี)</label>
+              <input
+                type="number"
+                min="12"
+                max="80"
+                required
+                value={formData.age}
+                onChange={(e) => setFormData({ ...formData, age: e.target.value })}
+                className="w-full px-3.5 py-2.5 rounded-xl bg-[#FAF8F5] border border-slate-200 focus:outline-none focus:border-[#1B4332]"
+              />
+            </div>
+
+            <div>
+              <label className="font-semibold text-slate-700 block mb-1.5">น้ำหนัก (กก.) *</label>
+              <input
+                type="number"
+                min="25"
+                max="250"
+                step="0.5"
+                required
+                value={formData.weight}
+                onChange={(e) => setFormData({ ...formData, weight: e.target.value })}
+                className="w-full px-3.5 py-2.5 rounded-xl bg-[#FAF8F5] border border-slate-200 focus:outline-none focus:border-[#1B4332]"
+              />
+            </div>
+
+            <div>
+              <label className="font-semibold text-slate-700 block mb-1.5">ส่วนสูง (ซม.) *</label>
+              <input
+                type="number"
+                min="100"
+                max="230"
+                required
+                value={formData.height}
+                onChange={(e) => setFormData({ ...formData, height: e.target.value })}
+                className="w-full px-3.5 py-2.5 rounded-xl bg-[#FAF8F5] border border-slate-200 focus:outline-none focus:border-[#1B4332]"
+              />
+            </div>
+
+            <div>
+              <label className="font-semibold text-slate-700 block mb-1.5">งบประมาณค่าอาหารต่อวัน (บาท)</label>
+              <input
+                type="number"
+                min="30"
+                max="2000"
+                step="10"
+                required
+                value={formData.dailyBudget}
+                onChange={(e) => setFormData({ ...formData, dailyBudget: e.target.value })}
+                className="w-full px-3.5 py-2.5 rounded-xl bg-orange-50/70 border border-orange-200 font-bold text-[#F77F00] focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label className="font-semibold text-slate-700 block mb-1.5">ระดับกิจกรรมในแต่ละวัน</label>
+              <select
+                value={formData.activityLevel}
+                onChange={(e) => setFormData({ ...formData, activityLevel: e.target.value })}
+                className="w-full px-3.5 py-2.5 rounded-xl bg-[#FAF8F5] border border-slate-200 focus:outline-none focus:border-[#1B4332]"
+              >
+                <option value="sedentary">นั่งเรียนเป็นหลัก (กิจกรรมน้อย)</option>
+                <option value="light">ออกกำลังกายเบาๆ 1-3 วัน/สัปดาห์</option>
+                <option value="moderate">ออกกำลังกายปานกลาง 3-5 วัน/สัปดาห์</option>
+                <option value="active">ออกกำลังกายหนัก 6-7 วัน/สัปดาห์</option>
+              </select>
+            </div>
+          </div>
+
+          {/* Goal Pills */}
+          <div className="space-y-1.5 text-xs sm:text-sm">
+            <label className="font-semibold text-slate-700 block">เป้าหมายหลักของคุณ</label>
+            <div className="grid grid-cols-3 gap-2.5">
+              {[
+                { key: 'lose', label: 'ลดน้ำหนัก / ลีนหุ่น' },
+                { key: 'maintain', label: 'รักษาน้ำหนัก / คุมงบ' },
+                { key: 'gain', label: 'เพิ่มกล้ามเนื้อ / น้ำหนัก' }
+              ].map((g) => (
+                <button
+                  type="button"
+                  key={g.key}
+                  onClick={() => setFormData({ ...formData, goal: g.key })}
+                  className={`py-2.5 px-3 rounded-xl font-semibold text-xs sm:text-sm border transition ${
+                    formData.goal === g.key
+                      ? 'bg-[#1B4332] text-white border-[#1B4332]'
+                      : 'bg-[#FAF8F5] text-slate-600 border-slate-200 hover:border-[#1B4332]'
+                  }`}
+                >
+                  {g.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Live Calculated Preview */}
+          <div className="p-4 rounded-2xl bg-[#F4F1EA] flex flex-wrap items-center justify-between gap-3 text-xs sm:text-sm">
+            <div>
+              <span className="text-slate-500">BMI เบื้องต้น: </span>
+              <strong className="text-[#1B4332]">{livePreview.bmi}</strong>{' '}
+              <span className="text-xs text-slate-500">({livePreview.bmiLabel})</span>
+            </div>
+            <div>
+              <span className="text-slate-500">เป้าหมายพลังงาน: </span>
+              <strong className="text-[#F77F00]">{livePreview.tdee} kcal/วัน</strong>
+            </div>
+          </div>
+
+          <button
+            type="submit"
+            className="w-full py-3.5 rounded-2xl bg-[#F77F00] hover:bg-[#e07200] text-white font-bold text-sm sm:text-base shadow-lg transition flex items-center justify-center gap-2"
+          >
+            <span>บันทึกข้อมูลและเข้าสู่หน้าเว็บหลัก</span>
+            <ChevronRight className="w-5 h-5" />
+          </button>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+// ============================================================================
 // MAIN APPLICATION COMPONENT
 // ============================================================================
 
 export default function App() {
-  // Navigation & UI State
   const [activeTab, setActiveTab] = useState('home');
   const [toast, setToast] = useState(null);
 
-  // Persistent Application State with localStorage
+  const [profile, setProfile] = useState(() => {
+    try {
+      const saved = localStorage.getItem('swu_profile');
+      return saved ? JSON.parse(saved) : INITIAL_USER_PROFILE;
+    } catch {
+      return INITIAL_USER_PROFILE;
+    }
+  });
+
+  // ตรวจสอบว่าเคยกรอกข้อมูลเริ่มต้นหรือยัง (ถ้ายังไม่เคยจะเปิดหน้า Onboarding ก่อน)
+  const [hasCompletedOnboarding, setHasCompletedOnboarding] = useState(() => {
+    try {
+      return localStorage.getItem('swu_onboarded') === 'true';
+    } catch {
+      return false;
+    }
+  });
+
   const [restaurants, setRestaurants] = useState(() => {
     try {
       const saved = localStorage.getItem('swu_restaurants');
@@ -654,15 +863,6 @@ export default function App() {
       return saved ? JSON.parse(saved) : [BUDGET_ITEMS[3], BUDGET_ITEMS[6]];
     } catch {
       return [BUDGET_ITEMS[3], BUDGET_ITEMS[6]];
-    }
-  });
-
-  const [profile, setProfile] = useState(() => {
-    try {
-      const saved = localStorage.getItem('swu_profile');
-      return saved ? JSON.parse(saved) : INITIAL_USER_PROFILE;
-    } catch {
-      return INITIAL_USER_PROFILE;
     }
   });
 
@@ -693,7 +893,6 @@ export default function App() {
     }
   });
 
-  // Sync to localStorage
   useEffect(() => {
     try {
       localStorage.setItem('swu_restaurants', JSON.stringify(restaurants));
@@ -703,28 +902,35 @@ export default function App() {
       localStorage.setItem('swu_food_log', JSON.stringify(foodLog));
       localStorage.setItem('swu_workouts', JSON.stringify(workouts));
       localStorage.setItem('swu_posts', JSON.stringify(communityPosts));
+      localStorage.setItem('swu_onboarded', String(hasCompletedOnboarding));
     } catch (e) {
       console.error('Storage error', e);
     }
-  }, [restaurants, savedRestaurantIds, savedBudgetMeals, profile, foodLog, workouts, communityPosts]);
+  }, [
+    restaurants,
+    savedRestaurantIds,
+    savedBudgetMeals,
+    profile,
+    foodLog,
+    workouts,
+    communityPosts,
+    hasCompletedOnboarding
+  ]);
 
-  // Explore Filter States (can be triggered from Home shortcuts)
   const [exploreSearch, setExploreSearch] = useState('');
   const [exploreCategory, setExploreCategory] = useState('ทั้งหมด');
   const [explorePriceFilter, setExplorePriceFilter] = useState('ทั้งหมด');
   const [exploreLocation, setExploreLocation] = useState('ทั้งหมด');
   const [exploreSort, setExploreSort] = useState('recommended');
-  const [exploreViewMode, setExploreViewMode] = useState('grid'); // 'grid' | 'map'
+  const [exploreViewMode, setExploreViewMode] = useState('grid');
   const [selectedRestaurant, setSelectedRestaurant] = useState(null);
 
-  // Budget Planner States
   const [budgetAmount, setBudgetAmount] = useState(80);
-  const [budgetMode, setBudgetMode] = useState('meal'); // 'meal' | 'day'
+  const [budgetMode, setBudgetMode] = useState('meal');
   const [budgetSourceFilter, setBudgetSourceFilter] = useState('all');
-  const [budgetSortBy, setBudgetSortBy] = useState('lowest'); // 'lowest' | 'filling' | 'protein' | 'healthy'
-  const [customTray, setCustomTray] = useState([BUDGET_ITEMS[4]]); // Default 1 item in tray
+  const [budgetSortBy, setBudgetSortBy] = useState('lowest');
+  const [customTray, setCustomTray] = useState([BUDGET_ITEMS[4]]);
 
-  // Notification Helper
   const showToast = (message, type = 'success') => {
     setToast({ message, type });
     setTimeout(() => {
@@ -732,14 +938,17 @@ export default function App() {
     }, 3200);
   };
 
-  // ============================================================================
-  // HEALTH & NUTRITION CALCULATIONS (BMI, BMR, TDEE, TARGETS)
-  // ============================================================================
+  const handleCompleteOnboarding = (newProfileData) => {
+    setProfile(newProfileData);
+    setHasCompletedOnboarding(true);
+    setActiveTab('home');
+    showToast(`ยินดีต้อนรับ ${newProfileData.name} สู่ Eat Around SWU!`);
+  };
+
   const healthMetrics = useMemo(() => {
     const heightM = profile.height / 100;
     const bmi = heightM > 0 ? profile.weight / (heightM * heightM) : 0;
 
-    // Asian / Thai WHO BMI Classification
     let bmiCategory = 'สมส่วน (ปกติ)';
     let bmiColor = 'text-emerald-700 bg-emerald-100';
     if (bmi < 18.5) {
@@ -756,7 +965,6 @@ export default function App() {
       bmiColor = 'text-rose-700 bg-rose-100';
     }
 
-    // Mifflin-St Jeor Equation for BMR
     const baseBmr =
       10 * profile.weight + 6.25 * profile.height - 5 * profile.age + (profile.gender === 'male' ? 5 : -161);
 
@@ -772,7 +980,6 @@ export default function App() {
     if (profile.goal === 'lose') targetCalories = Math.max(1200, tdee - 400);
     if (profile.goal === 'gain') targetCalories = tdee + 300;
 
-    // Macro targets (Protein 25%, Carbs 50%, Fat 25%)
     const targetProtein = Math.round((targetCalories * 0.25) / 4);
     const targetCarbs = Math.round((targetCalories * 0.5) / 4);
     const targetFat = Math.round((targetCalories * 0.25) / 9);
@@ -790,7 +997,6 @@ export default function App() {
     };
   }, [profile]);
 
-  // Daily Nutrition & Budget Totals
   const todayStats = useMemo(() => {
     const consumedCalories = foodLog.reduce((sum, item) => sum + Number(item.calories || 0), 0);
     const consumedProtein = foodLog.reduce((sum, item) => sum + Number(item.protein || 0), 0);
@@ -820,10 +1026,6 @@ export default function App() {
       remainingCalories
     };
   }, [foodLog, workouts, healthMetrics, profile.dailyBudget]);
-
-  // ============================================================================
-  // CROSS-FEATURE ACTIONS
-  // ============================================================================
 
   const handleAddFoodToLog = (foodItem, mealCategory = 'มื้อกลางวัน') => {
     const now = new Date();
@@ -878,7 +1080,7 @@ export default function App() {
     if (!text.trim()) return;
     const newReview = {
       id: `rev-${Date.now()}`,
-      user: `${profile.name.split(' ')[0]} ${profile.faculty.split(' ')[0]}`,
+      user: `${profile.name || 'นิสิต มศว'} ${profile.faculty.split(' ')[0]}`,
       rating: Number(rating),
       text: text.trim(),
       date: 'เมื่อสักครู่'
@@ -902,12 +1104,11 @@ export default function App() {
       })
     );
 
-    // Also sync review to Community Feed!
     const targetRest = restaurants.find((r) => r.id === restId);
     if (targetRest) {
       const syncedPost = {
         id: `post-${Date.now()}`,
-        author: `${profile.name} (${profile.faculty})`,
+        author: `${profile.name || 'นิสิต มศว'} (${profile.faculty})`,
         avatarColor: 'bg-emerald-800',
         category: 'ร้านเด็ดรอบ มศว',
         title: `รีวิวร้าน ${targetRest.name} (${rating} ดาว)`,
@@ -936,12 +1137,15 @@ export default function App() {
     setFoodLog(INITIAL_FOOD_LOG);
     setWorkouts(INITIAL_WORKOUTS);
     setCommunityPosts(INITIAL_COMMUNITY_POSTS);
-    showToast('รีเซ็ตข้อมูลตัวอย่างทั้งหมดเรียบร้อยแล้ว!');
+    setHasCompletedOnboarding(false);
+    showToast('รีเซ็ตข้อมูลและเปิดหน้ากรอกข้อมูลเริ่มต้นใหม่แล้ว!');
   };
 
-  // ============================================================================
-  // NAVIGATION ITEMS
-  // ============================================================================
+  // แสดงหน้ากรอกข้อมูลก่อนเข้าหน้าเว็บหลัก หากยังไม่เสร็จ Onboarding
+  if (!hasCompletedOnboarding) {
+    return <OnboardingScreen profile={profile} onCompleteOnboarding={handleCompleteOnboarding} />;
+  }
+
   const navItems = [
     { id: 'home', label: 'หน้าแรก', icon: Home },
     { id: 'explore', label: 'ค้นหาร้านอาหาร', icon: Search },
@@ -954,7 +1158,6 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-[#FAF8F5] text-slate-800 font-['Prompt',sans-serif] pb-20 lg:pb-0">
-      {/* Google Font Import for Thai Typography */}
       <style>{`
         @import url('https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap');
         body { font-family: 'Prompt', sans-serif; }
@@ -962,7 +1165,6 @@ export default function App() {
         .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
       `}</style>
 
-      {/* Toast Notification */}
       {toast && (
         <div className="fixed top-4 right-4 z-50 max-w-sm animate-bounce">
           <div
@@ -978,12 +1180,8 @@ export default function App() {
         </div>
       )}
 
-      {/* ==================================================================== */}
-      {/* DESKTOP TOP NAVIGATION BAR                                           */}
-      {/* ==================================================================== */}
       <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-emerald-900/10 shadow-xs">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
-          {/* Brand Logo */}
           <button
             onClick={() => setActiveTab('home')}
             className="flex items-center gap-2.5 text-left group focus:outline-none"
@@ -998,11 +1196,10 @@ export default function App() {
                   ประสานมิตร
                 </span>
               </div>
-              <p className="text-[11px] text-slate-500 hidden sm:block">กินฉลาด ประหยัดงบ สุขภาพดี</p>
+              <p className="text-[11px] text-slate-500 hidden sm:block">สวัสดี {profile.name || 'นิสิต มศว'}</p>
             </div>
           </button>
 
-          {/* Desktop Navigation Pills */}
           <nav className="hidden lg:flex items-center gap-1 bg-[#F4F1EA] p-1 rounded-2xl">
             {navItems.map((item) => {
               const Icon = item.icon;
@@ -1024,12 +1221,10 @@ export default function App() {
             })}
           </nav>
 
-          {/* Quick Status Pill on Header */}
           <div className="flex items-center gap-2">
             <button
               onClick={() => setActiveTab('budget')}
               className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-orange-50 border border-orange-200 text-orange-700 text-xs font-medium hover:bg-orange-100 transition"
-              title="งบประมาณคงเหลือวันนี้"
             >
               <Wallet className="w-3.5 h-3.5 text-[#F77F00]" />
               <span>เหลือ {todayStats.remainingBudget} ฿</span>
@@ -1037,7 +1232,6 @@ export default function App() {
             <button
               onClick={() => setActiveTab('health')}
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#D8F3DC]/60 border border-[#52B788]/30 text-[#1B4332] text-xs font-medium hover:bg-[#D8F3DC] transition"
-              title="แคลอรีคงเหลือวันนี้"
             >
               <Flame className="w-3.5 h-3.5 text-[#F77F00]" />
               <span>เหลือ {Math.max(0, todayStats.remainingCalories)} kcal</span>
@@ -1046,9 +1240,6 @@ export default function App() {
         </div>
       </header>
 
-      {/* ==================================================================== */}
-      {/* MAIN CONTENT AREA                                                    */}
-      {/* ==================================================================== */}
       <main className="max-w-7xl mx-auto px-4 sm:px-6 py-6">
         {activeTab === 'home' && (
           <HomePage
@@ -1185,6 +1376,7 @@ export default function App() {
               foodLog={foodLog}
               workouts={workouts}
               onResetDemoData={handleResetDemoData}
+              onReopenOnboarding={() => setHasCompletedOnboarding(false)}
               showToast={showToast}
             />
 
@@ -1203,9 +1395,6 @@ export default function App() {
         )}
       </main>
 
-      {/* ==================================================================== */}
-      {/* RESTAURANT DETAIL MODAL (GLOBAL)                                     */}
-      {/* ==================================================================== */}
       {selectedRestaurant && (
         <RestaurantDetailModal
           restaurant={selectedRestaurant}
@@ -1217,9 +1406,6 @@ export default function App() {
         />
       )}
 
-      {/* ==================================================================== */}
-      {/* MOBILE BOTTOM NAVIGATION BAR                                         */}
-      {/* ==================================================================== */}
       <nav className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white border-t border-slate-200 px-1 py-1.5 shadow-[0_-4px_20px_rgba(0,0,0,0.06)]">
         <div className="flex items-center justify-around">
           {navItems.map((item) => {
@@ -1251,7 +1437,7 @@ export default function App() {
 }
 
 // ============================================================================
-// 1. HOME PAGE (หน้าแรก)
+// 1. HOME PAGE
 // ============================================================================
 
 function HomePage({
@@ -1292,7 +1478,6 @@ function HomePage({
 
   return (
     <div className="space-y-8">
-      {/* HERO SECTION */}
       <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#1B4332] via-[#2D6A4F] to-[#1B4332] text-white p-6 sm:p-10 shadow-xl">
         <div className="absolute -right-12 -top-12 w-64 h-64 rounded-full bg-[#52B788]/20 blur-2xl pointer-events-none" />
         <div className="absolute -left-12 -bottom-16 w-64 h-64 rounded-full bg-[#F77F00]/20 blur-2xl pointer-events-none" />
@@ -1300,7 +1485,7 @@ function HomePage({
         <div className="relative z-10 max-w-3xl space-y-5">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 backdrop-blur-xs text-xs font-medium text-[#D8F3DC]">
             <Sparkles className="w-3.5 h-3.5 text-[#F77F00]" />
-            <span>แพลตฟอร์มคู่ใจนิสิต มศว ประสานมิตร</span>
+            <span>ยินดีต้อนรับ {profile.name || 'นิสิต มศว'} • มศว ประสานมิตร</span>
           </div>
 
           <h1 className="text-2xl sm:text-4xl font-bold leading-tight">
@@ -1312,7 +1497,6 @@ function HomePage({
             ค้นหาร้านอร่อยราคาประหยัดรอบประสานมิตร วางแผนมื้ออาหารตามงบในกระเป๋า พร้อมคำนวณแคลอรีและติดตามการออกกำลังกายครบในที่เดียว
           </p>
 
-          {/* Hero Search Bar */}
           <form onSubmit={handleHeroSearchSubmit} className="flex flex-col sm:flex-row gap-2.5 pt-1">
             <div className="relative flex-1">
               <Search className="w-5 h-5 text-slate-400 absolute left-4 top-1/2 -translate-y-1/2" />
@@ -1335,7 +1519,6 @@ function HomePage({
         </div>
       </section>
 
-      {/* DAILY STUDENT SNAPSHOT BAR */}
       <section className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div
           onClick={() => onNavigate('budget')}
@@ -1399,7 +1582,6 @@ function HomePage({
         </div>
       </section>
 
-      {/* QUICK CATEGORY SHORTCUTS */}
       <section className="space-y-3">
         <div className="flex items-center justify-between">
           <h2 className="text-lg font-bold text-[#1B4332]">เลือกตามหมวดหมู่อาหาร</h2>
@@ -1424,7 +1606,6 @@ function HomePage({
         </div>
       </section>
 
-      {/* QUICK BUDGET MEAL PLANNER WIDGET */}
       <section className="bg-white rounded-3xl p-5 sm:p-6 border border-emerald-900/10 shadow-xs space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
@@ -1446,7 +1627,6 @@ function HomePage({
           </button>
         </div>
 
-        {/* Preset Budget Pills */}
         <div className="flex flex-wrap gap-2">
           {[40, 50, 60, 80, 100, 150].map((amt) => (
             <button
@@ -1463,7 +1643,6 @@ function HomePage({
           ))}
         </div>
 
-        {/* Recommended Budget Cards */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-1">
           {quickBudgetMatches.map((item) => (
             <div
@@ -1505,7 +1684,6 @@ function HomePage({
         </div>
       </section>
 
-      {/* POPULAR RESTAURANTS AROUND SWU */}
       <section className="space-y-4">
         <div className="flex items-center justify-between">
           <div>
@@ -1533,7 +1711,6 @@ function HomePage({
         </div>
       </section>
 
-      {/* TRENDING COMMUNITY POSTS */}
       <section className="space-y-4">
         <div className="flex items-center justify-between">
           <div>
@@ -1585,7 +1762,7 @@ function HomePage({
 }
 
 // ============================================================================
-// 2. EXPLORE PAGE (ค้นหาร้านอาหาร)
+// 2. EXPLORE PAGE
 // ============================================================================
 
 function ExplorePage({
@@ -1611,7 +1788,6 @@ function ExplorePage({
   const filteredRestaurants = useMemo(() => {
     return restaurants
       .filter((r) => {
-        // Search query
         if (search.trim()) {
           const q = search.toLowerCase();
           const matchName = r.name.toLowerCase().includes(q);
@@ -1620,11 +1796,8 @@ function ExplorePage({
           const matchMenu = r.menus.some((m) => m.name.toLowerCase().includes(q));
           if (!matchName && !matchCat && !matchLoc && !matchMenu) return false;
         }
-        // Category
         if (category !== 'ทั้งหมด' && r.category !== category) return false;
-        // Price
         if (priceFilter !== 'ทั้งหมด' && r.priceRange !== priceFilter) return false;
-        // Location
         if (locationFilter !== 'ทั้งหมด' && r.location !== locationFilter) return false;
         return true;
       })
@@ -1632,7 +1805,7 @@ function ExplorePage({
         if (sortBy === 'rating') return b.rating - a.rating;
         if (sortBy === 'price_asc') return a.avgPrice - b.avgPrice;
         if (sortBy === 'distance') return a.distanceMeters - b.distanceMeters;
-        return b.reviewCount - a.reviewCount; // recommended
+        return b.reviewCount - a.reviewCount;
       });
   }, [restaurants, search, category, priceFilter, locationFilter, sortBy]);
 
@@ -1643,7 +1816,6 @@ function ExplorePage({
 
   return (
     <div className="space-y-6">
-      {/* Header & View Toggle */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-[#1B4332]">ค้นหาร้านอาหารรอบ มศว ประสานมิตร</h1>
@@ -1667,15 +1839,13 @@ function ExplorePage({
               viewMode === 'map' ? 'bg-[#1B4332] text-white' : 'text-slate-600 hover:bg-slate-100'
             }`}
           >
-            <MapIcon className="w-4 h-4" /> แผนที่รอบ มศว
+            <MapPin className="w-4 h-4" /> แผนที่รอบ มศว
           </button>
         </div>
       </div>
 
-      {/* Search & Filter Panel */}
       <div className="bg-white rounded-3xl p-4 sm:p-5 border border-slate-100 shadow-xs space-y-4">
         <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
-          {/* Search Input */}
           <div className="md:col-span-5 relative">
             <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
@@ -1695,7 +1865,6 @@ function ExplorePage({
             )}
           </div>
 
-          {/* Price Range Filter */}
           <div className="md:col-span-2">
             <select
               value={priceFilter}
@@ -1710,7 +1879,6 @@ function ExplorePage({
             </select>
           </div>
 
-          {/* Location Filter */}
           <div className="md:col-span-3">
             <select
               value={locationFilter}
@@ -1725,7 +1893,6 @@ function ExplorePage({
             </select>
           </div>
 
-          {/* Sort Filter */}
           <div className="md:col-span-2">
             <select
               value={sortBy}
@@ -1740,7 +1907,6 @@ function ExplorePage({
           </div>
         </div>
 
-        {/* Category Pills */}
         <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
           {FOOD_CATEGORIES.map((cat) => (
             <button
@@ -1758,7 +1924,6 @@ function ExplorePage({
         </div>
       </div>
 
-      {/* Results Count */}
       <div className="flex items-center justify-between text-xs text-slate-500">
         <span>พบ {filteredRestaurants.length} ร้านอาหารที่ตรงกับเงื่อนไข</span>
         {(search || category !== 'ทั้งหมด' || priceFilter !== 'ทั้งหมด' || locationFilter !== 'ทั้งหมด') && (
@@ -1776,7 +1941,6 @@ function ExplorePage({
         )}
       </div>
 
-      {/* VIEW MODE: GRID OR INTERACTIVE CAMPUS MAP */}
       {viewMode === 'grid' ? (
         filteredRestaurants.length > 0 ? (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
@@ -1798,34 +1962,23 @@ function ExplorePage({
           </div>
         )
       ) : (
-        /* INTERACTIVE SCHEMATIC CAMPUS MAP VIEW */
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
           <div className="lg:col-span-8 bg-[#E9F5EE] rounded-3xl border-2 border-[#52B788]/40 p-4 relative min-h-[420px] overflow-hidden shadow-inner">
-            {/* Campus Map Landmarks Schematic */}
             <div className="absolute inset-0 opacity-30 pointer-events-none">
               <div className="absolute top-[25%] left-0 right-0 h-6 bg-white border-y border-slate-300" />
               <div className="absolute top-0 bottom-0 left-[48%] w-7 bg-white border-x border-slate-300" />
               <div className="absolute top-[65%] left-[20%] right-0 h-5 bg-white border-y border-slate-300" />
             </div>
 
-            {/* SWU Campus Box */}
             <div className="absolute top-[30%] left-[28%] w-[32%] h-[32%] rounded-2xl bg-[#1B4332]/15 border-2 border-dashed border-[#1B4332] flex flex-col items-center justify-center p-2 text-center pointer-events-none">
               <span className="text-xs font-bold text-[#1B4332]">มศว ประสานมิตร</span>
               <span className="text-[10px] text-[#2D6A4F]">อาคารนวัตกรรมฯ / ตลาดนัด</span>
             </div>
 
-            {/* Street Labels */}
             <span className="absolute top-3 left-4 bg-white/90 px-3 py-1 rounded-full text-xs font-semibold text-[#1B4332] shadow-xs">
               แผนผังจำลองพิกัดร้านรอบ มศว (กดที่หมุดเพื่อดูร้าน)
             </span>
-            <span className="absolute bottom-3 left-4 text-[11px] font-medium text-slate-600 bg-white/80 px-2.5 py-1 rounded-lg">
-              ฝั่งอโศกมนตรี / BTS อโศก
-            </span>
-            <span className="absolute bottom-3 right-4 text-[11px] font-medium text-slate-600 bg-white/80 px-2.5 py-1 rounded-lg">
-              ซอยสุขุมวิท 23 (ประสานมิตร)
-            </span>
 
-            {/* Clickable Restaurant Pins */}
             {filteredRestaurants.map((rest) => {
               const isSelected = activePinRestaurant?.id === rest.id;
               return (
@@ -1858,9 +2011,8 @@ function ExplorePage({
             })}
           </div>
 
-          {/* Selected Pin Restaurant Preview Card */}
           <div className="lg:col-span-4 space-y-4">
-            {activePinRestaurant ? (
+            {activePinRestaurant && (
               <div className="bg-white rounded-3xl p-5 border border-slate-100 shadow-sm space-y-4">
                 <img
                   src={activePinRestaurant.image}
@@ -1904,10 +2056,6 @@ function ExplorePage({
                   </a>
                 </div>
               </div>
-            ) : (
-              <div className="bg-white rounded-3xl p-6 text-center text-sm text-slate-500">
-                เลือกหมุดร้านอาหารบนแผนที่เพื่อดูรายละเอียด
-              </div>
             )}
           </div>
         </div>
@@ -1916,7 +2064,6 @@ function ExplorePage({
   );
 }
 
-// Reusable Restaurant Card Component
 function RestaurantCard({ restaurant, isSaved, onToggleSave, onClick }) {
   return (
     <div className="bg-white rounded-3xl overflow-hidden border border-slate-100 shadow-xs hover:shadow-lg transition-all flex flex-col justify-between group">
@@ -1938,7 +2085,6 @@ function RestaurantCard({ restaurant, isSaved, onToggleSave, onClick }) {
               onToggleSave();
             }}
             className="absolute top-3 right-3 w-8 h-8 rounded-full bg-white/90 backdrop-blur-xs flex items-center justify-center shadow-xs hover:scale-110 transition"
-            title="บันทึกร้านโปรด"
           >
             <Bookmark
               className={`w-4 h-4 ${isSaved ? 'fill-[#F77F00] text-[#F77F00]' : 'text-slate-600'}`}
@@ -1981,7 +2127,6 @@ function RestaurantCard({ restaurant, isSaved, onToggleSave, onClick }) {
   );
 }
 
-// Restaurant Detail Modal
 function RestaurantDetailModal({
   restaurant,
   onClose,
@@ -2003,7 +2148,6 @@ function RestaurantDetailModal({
   return (
     <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
       <div className="bg-white rounded-3xl max-w-2xl w-full max-h-[90vh] overflow-y-auto shadow-2xl border border-slate-100">
-        {/* Top Cover Image */}
         <div className="relative h-56 sm:h-64">
           <img src={restaurant.image} alt={restaurant.name} className="w-full h-full object-cover" />
           <button
@@ -2021,7 +2165,6 @@ function RestaurantDetailModal({
         </div>
 
         <div className="p-5 sm:p-6 space-y-6">
-          {/* Info & Google Maps Bar */}
           <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-100">
             <div className="space-y-1 text-xs text-slate-600">
               <p className="flex items-center gap-1.5">
@@ -2060,17 +2203,11 @@ function RestaurantDetailModal({
             </div>
           </div>
 
-          {/* Description */}
-          <div>
-            <p className="text-sm text-slate-600 leading-relaxed">{restaurant.description}</p>
-          </div>
+          <p className="text-sm text-slate-600 leading-relaxed">{restaurant.description}</p>
 
-          {/* Menu List with Direct Food Logging */}
           <div className="space-y-3">
             <div className="flex items-center justify-between">
-              <h3 className="font-bold text-base text-[#1B4332]">
-                เมนูแนะนำ & โภชนาการโดยประมาณ
-              </h3>
+              <h3 className="font-bold text-base text-[#1B4332]">เมนูแนะนำ & โภชนาการโดยประมาณ</h3>
               <span className="text-[11px] text-slate-400">*ค่าแคลอรีและราคาเป็นค่าประมาณการ</span>
             </div>
 
@@ -2088,10 +2225,6 @@ function RestaurantDetailModal({
                       <span>~{menu.calories} kcal</span>
                       <span>•</span>
                       <span className="text-emerald-700">โปรตีน {menu.protein}g</span>
-                      <span>•</span>
-                      <span>คาร์บ {menu.carbs}g</span>
-                      <span>•</span>
-                      <span>ไขมัน {menu.fat}g</span>
                     </div>
                   </div>
                   <button
@@ -2105,29 +2238,20 @@ function RestaurantDetailModal({
             </div>
           </div>
 
-          {/* Reviews & Submit Review */}
           <div className="space-y-4 pt-2 border-t border-slate-100">
             <div className="flex items-center justify-between">
-              <h3 className="font-bold text-base text-[#1B4332]">
-                รีวิวจากนิสิต ({restaurant.reviewCount})
-              </h3>
+              <h3 className="font-bold text-base text-[#1B4332]">รีวิวจากนิสิต ({restaurant.reviewCount})</h3>
               <div className="flex items-center gap-1 text-sm font-bold text-amber-500">
                 <Star className="w-4 h-4 fill-amber-400" /> {restaurant.rating} / 5.0
               </div>
             </div>
 
-            {/* Add Review Form */}
             <form onSubmit={handleReviewSubmit} className="bg-[#F4F1EA] p-3.5 rounded-2xl space-y-2.5">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-semibold text-slate-700">ให้คะแนนร้านนี้:</span>
                 <div className="flex gap-1">
                   {[1, 2, 3, 4, 5].map((num) => (
-                    <button
-                      type="button"
-                      key={num}
-                      onClick={() => setReviewRating(num)}
-                      className="p-0.5"
-                    >
+                    <button type="button" key={num} onClick={() => setReviewRating(num)} className="p-0.5">
                       <Star
                         className={`w-5 h-5 ${
                           num <= reviewRating ? 'fill-amber-400 text-amber-400' : 'text-slate-300'
@@ -2154,13 +2278,14 @@ function RestaurantDetailModal({
               </div>
             </form>
 
-            {/* Review List */}
             <div className="space-y-2.5 max-h-48 overflow-y-auto pr-1">
               {restaurant.reviews.map((rev) => (
                 <div key={rev.id} className="p-3 rounded-2xl bg-slate-50 text-xs space-y-1">
                   <div className="flex items-center justify-between">
                     <span className="font-semibold text-slate-800">{rev.user}</span>
-                    <span className="text-amber-500 font-bold">★ {rev.rating} • {rev.date}</span>
+                    <span className="text-amber-500 font-bold">
+                      ★ {rev.rating} • {rev.date}
+                    </span>
                   </div>
                   <p className="text-slate-600">{rev.text}</p>
                 </div>
@@ -2174,7 +2299,7 @@ function RestaurantDetailModal({
 }
 
 // ============================================================================
-// 3. BUDGET PLANNER PAGE (วางแผนงบอาหาร)
+// 3. BUDGET PLANNER PAGE
 // ============================================================================
 
 function BudgetPlannerPage({
@@ -2210,7 +2335,6 @@ function BudgetPlannerPage({
     });
   }, [budgetAmount, sourceFilter, sortBy]);
 
-  // Creative Meal Builder Calculations
   const trayTotals = useMemo(() => {
     const totalCost = customTray.reduce((sum, i) => sum + i.price, 0);
     const totalCalories = customTray.reduce((sum, i) => sum + i.calories, 0);
@@ -2246,7 +2370,6 @@ function BudgetPlannerPage({
 
   return (
     <div className="space-y-6">
-      {/* Page Title */}
       <div>
         <h1 className="text-2xl font-bold text-[#1B4332]">วางแผนงบอาหาร (Budget Meal Planner)</h1>
         <p className="text-xs sm:text-sm text-slate-500">
@@ -2254,10 +2377,8 @@ function BudgetPlannerPage({
         </p>
       </div>
 
-      {/* Budget Input Card */}
       <div className="bg-white rounded-3xl p-5 sm:p-6 border border-emerald-900/10 shadow-xs space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          {/* Toggle Meal vs Day */}
           <div className="flex items-center gap-2 bg-[#F4F1EA] p-1 rounded-2xl self-start">
             <button
               onClick={() => {
@@ -2283,7 +2404,6 @@ function BudgetPlannerPage({
             </button>
           </div>
 
-          {/* Custom Budget Input */}
           <div className="flex items-center gap-2">
             <span className="text-sm font-medium text-slate-600">กำหนดงบเอง:</span>
             <div className="relative w-32">
@@ -2302,7 +2422,6 @@ function BudgetPlannerPage({
           </div>
         </div>
 
-        {/* Preset Budget Buttons */}
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-xs text-slate-500 mr-1">งบยอดนิยม:</span>
           {[40, 50, 60, 80, 100, 150, 200].map((preset) => (
@@ -2321,11 +2440,8 @@ function BudgetPlannerPage({
         </div>
       </div>
 
-      {/* Main Layout: Recommendations (Left) + Creative Meal Tray Builder (Right) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* LEFT: Filtered Meal Recommendations */}
         <div className="lg:col-span-7 space-y-4">
-          {/* Source & Sort Controls */}
           <div className="bg-white rounded-2xl p-4 border border-slate-100 space-y-3">
             <div className="flex flex-wrap gap-2">
               {[
@@ -2371,7 +2487,6 @@ function BudgetPlannerPage({
             </div>
           </div>
 
-          {/* Meal Cards */}
           {recommendedItems.length > 0 ? (
             <div className="space-y-3">
               {recommendedItems.map((item) => {
@@ -2415,7 +2530,6 @@ function BudgetPlannerPage({
                         <button
                           onClick={() => onToggleSaveBudgetMeal(item)}
                           className="p-2 rounded-xl border border-slate-200 hover:bg-slate-50"
-                          title="บันทึกเมนูโปรด"
                         >
                           <Bookmark
                             className={`w-4 h-4 ${
@@ -2449,7 +2563,6 @@ function BudgetPlannerPage({
           )}
         </div>
 
-        {/* RIGHT: CREATIVE FOOD COMBINATION TRAY BUILDER */}
         <div className="lg:col-span-5 bg-white rounded-3xl p-5 border-2 border-[#1B4332]/15 shadow-sm sticky top-20 space-y-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
@@ -2462,16 +2575,12 @@ function BudgetPlannerPage({
               </div>
             </div>
             {customTray.length > 0 && (
-              <button
-                onClick={() => setCustomTray([])}
-                className="text-xs text-rose-500 hover:underline"
-              >
+              <button onClick={() => setCustomTray([])} className="text-xs text-rose-500 hover:underline">
                 ล้างถาด
               </button>
             )}
           </div>
 
-          {/* Budget Progress Bar */}
           <div className="p-3.5 rounded-2xl bg-[#FAF8F5] space-y-2">
             <div className="flex justify-between text-xs font-semibold">
               <span>ราคารวมในถาด: {trayTotals.totalCost} บาท</span>
@@ -2497,7 +2606,6 @@ function BudgetPlannerPage({
             </div>
           </div>
 
-          {/* Combo Name Input */}
           <div>
             <label className="text-xs font-medium text-slate-600 block mb-1">ตั้งชื่อเซตอาหารของคุณ:</label>
             <input
@@ -2508,7 +2616,6 @@ function BudgetPlannerPage({
             />
           </div>
 
-          {/* Items inside Custom Tray */}
           <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
             {customTray.length === 0 ? (
               <div className="text-center py-6 text-xs text-slate-400 border border-dashed border-slate-200 rounded-2xl">
@@ -2537,7 +2644,6 @@ function BudgetPlannerPage({
             )}
           </div>
 
-          {/* Action Buttons for Tray */}
           <div className="space-y-2 pt-2 border-t border-slate-100">
             <button
               disabled={customTray.length === 0}
@@ -2568,7 +2674,7 @@ function BudgetPlannerPage({
 }
 
 // ============================================================================
-// 4. HEALTH DASHBOARD PAGE (สุขภาพของฉัน - BMI, TDEE & NUTRITION TRACKER)
+// 4. HEALTH DASHBOARD PAGE
 // ============================================================================
 
 function HealthDashboardPage({
@@ -2582,7 +2688,7 @@ function HealthDashboardPage({
   showToast
 }) {
   const [showAddFoodModal, setShowAddFoodModal] = useState(false);
-  const [selectedMealTab, setSelectedMealTab] = useState('มื้อเช้า');
+  const [selectedMealTab, setSelectedMealTab] = useState('ทั้งหมด');
   const [customFood, setCustomFood] = useState({
     name: '',
     calories: '',
@@ -2618,7 +2724,6 @@ function HealthDashboardPage({
 
   return (
     <div className="space-y-6">
-      {/* Header + Medical Disclaimer Banner */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-[#1B4332]">สุขภาพของฉัน & บันทึกโภชนาการ</h1>
@@ -2634,7 +2739,6 @@ function HealthDashboardPage({
         </button>
       </div>
 
-      {/* Disclaimer */}
       <div className="bg-amber-50/80 border border-amber-200 rounded-2xl p-3.5 flex items-start gap-2.5 text-xs text-amber-900">
         <Info className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
         <p>
@@ -2642,9 +2746,7 @@ function HealthDashboardPage({
         </p>
       </div>
 
-      {/* BMI, TDEE & HEALTH PROFILE CALCULATOR */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* Editable Body Profile */}
         <div className="lg:col-span-5 bg-white rounded-3xl p-5 border border-slate-100 shadow-xs space-y-4">
           <div className="flex items-center justify-between">
             <h2 className="font-bold text-base text-[#1B4332] flex items-center gap-2">
@@ -2739,7 +2841,6 @@ function HealthDashboardPage({
             </div>
           </div>
 
-          {/* BMI & TDEE Summary Cards */}
           <div className="grid grid-cols-2 gap-3 pt-2">
             <div className="p-3.5 rounded-2xl bg-[#FAF8F5] border border-slate-100">
               <p className="text-[11px] text-slate-500">ค่าดัชนีมวลกาย (BMI)</p>
@@ -2761,7 +2862,6 @@ function HealthDashboardPage({
           </div>
         </div>
 
-        {/* Visual Nutrition Progress & Macros */}
         <div className="lg:col-span-7 bg-white rounded-3xl p-5 sm:p-6 border border-slate-100 shadow-xs space-y-6">
           <div className="flex items-center justify-between">
             <h2 className="font-bold text-base text-[#1B4332]">สรุปแคลอรีและสารอาหารวันนี้</h2>
@@ -2770,19 +2870,10 @@ function HealthDashboardPage({
             </span>
           </div>
 
-          {/* Circular Gauge + Breakdown */}
           <div className="flex flex-col sm:flex-row items-center gap-6">
-            {/* SVG Circular Progress Ring */}
             <div className="relative w-40 h-40 shrink-0 flex items-center justify-center">
               <svg className="w-full h-full -rotate-90" viewBox="0 0 120 120">
-                <circle
-                  cx="60"
-                  cy="60"
-                  r="50"
-                  fill="none"
-                  stroke="#F4F1EA"
-                  strokeWidth="12"
-                />
+                <circle cx="60" cy="60" r="50" fill="none" stroke="#F4F1EA" strokeWidth="12" />
                 <circle
                   cx="60"
                   cy="60"
@@ -2805,7 +2896,6 @@ function HealthDashboardPage({
               </div>
             </div>
 
-            {/* Calorie Math & Macro Bars */}
             <div className="flex-1 w-full space-y-4">
               <div className="grid grid-cols-3 gap-2 text-center bg-[#FAF8F5] p-3 rounded-2xl">
                 <div>
@@ -2822,7 +2912,6 @@ function HealthDashboardPage({
                 </div>
               </div>
 
-              {/* Macros Progress Bars */}
               <div className="space-y-2.5 text-xs">
                 <MacroBar
                   label="โปรตีน (Protein)"
@@ -2846,7 +2935,6 @@ function HealthDashboardPage({
             </div>
           </div>
 
-          {/* 7-Day Calorie History Mini Chart */}
           <div className="pt-4 border-t border-slate-100">
             <p className="text-xs font-semibold text-slate-600 mb-3">สถิติแคลอรีรายสัปดาห์ (ย้อนหลัง 7 วัน)</p>
             <div className="grid grid-cols-7 gap-2 items-end h-28 pt-2">
@@ -2877,7 +2965,6 @@ function HealthDashboardPage({
         </div>
       </div>
 
-      {/* DAILY FOOD LOG BY MEAL CATEGORIES */}
       <div className="bg-white rounded-3xl p-5 sm:p-6 border border-slate-100 shadow-xs space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <h2 className="font-bold text-lg text-[#1B4332]">บันทึกการกินวันนี้ ({foodLog.length} รายการ)</h2>
@@ -2924,22 +3011,14 @@ function HealthDashboardPage({
                 <button
                   onClick={() => onRemoveFood(entry.id)}
                   className="p-2 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition"
-                  title="ลบรายการ"
                 >
                   <Trash2 className="w-4 h-4" />
                 </button>
               </div>
             ))}
-
-          {foodLog.filter((item) => selectedMealTab === 'ทั้งหมด' || item.meal === selectedMealTab).length === 0 && (
-            <div className="text-center py-8 text-xs text-slate-400">
-              ยังไม่มีรายการอาหารในหมวด "{selectedMealTab}" กดปุ่ม "+ บันทึกมื้ออาหาร" ด้านบนเพื่อเพิ่มรายการ
-            </div>
-          )}
         </div>
       </div>
 
-      {/* ADD FOOD MODAL */}
       {showAddFoodModal && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white rounded-3xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-6 space-y-5 shadow-2xl">
@@ -2950,7 +3029,6 @@ function HealthDashboardPage({
               </button>
             </div>
 
-            {/* Quick Select from SWU Food Database */}
             <div className="space-y-2">
               <p className="text-xs font-semibold text-slate-600">เลือกด่วนจากฐานข้อมูลอาหารยอดฮิต:</p>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-44 overflow-y-auto pr-1">
@@ -2973,7 +3051,6 @@ function HealthDashboardPage({
               </div>
             </div>
 
-            {/* Manual Entry Form */}
             <form onSubmit={handleCustomFoodSubmit} className="space-y-3 pt-3 border-t border-slate-100">
               <p className="text-xs font-semibold text-slate-600">หรือกรอกรายการอาหารด้วยตนเอง:</p>
               <div className="grid grid-cols-2 gap-3 text-xs">
@@ -3086,10 +3163,10 @@ function MacroBar({ label, current, target, color }) {
 }
 
 // ============================================================================
-// 5. FITNESS TRACKER PAGE (ออกกำลังกาย)
+// 5. FITNESS TRACKER PAGE
 // ============================================================================
 
-function FitnessPage({ workouts, setWorkouts, todayStats, healthMetrics, onNavigate, showToast }) {
+function FitnessPage({ workouts, setWorkouts, todayStats, onNavigate, showToast }) {
   const EXERCISE_TYPES = [
     { label: 'เดิน (Walking)', calPerMin: 4 },
     { label: 'วิ่ง (Running)', calPerMin: 9.5 },
@@ -3105,7 +3182,7 @@ function FitnessPage({ workouts, setWorkouts, todayStats, healthMetrics, onNavig
   const [dateLabel, setDateLabel] = useState('วันนี้');
   const [note, setNote] = useState('');
   const [customCalories, setCustomCalories] = useState('');
-  const [chartRange, setChartRange] = useState('weekly'); // 'weekly' | 'monthly'
+  const [chartRange, setChartRange] = useState('weekly');
 
   const estimatedCal = useMemo(() => {
     if (customCalories !== '') return Number(customCalories);
@@ -3171,7 +3248,6 @@ function FitnessPage({ workouts, setWorkouts, todayStats, healthMetrics, onNavig
         </p>
       </div>
 
-      {/* KPI Summary Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="bg-white rounded-2xl p-4 border border-slate-100 shadow-xs">
           <p className="text-xs text-slate-500">ระยะเวลารวมสัปดาห์นี้</p>
@@ -3204,7 +3280,6 @@ function FitnessPage({ workouts, setWorkouts, todayStats, healthMetrics, onNavig
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* Log Exercise Form */}
         <form
           onSubmit={handleAddWorkout}
           className="lg:col-span-5 bg-white rounded-3xl p-5 sm:p-6 border border-slate-100 shadow-xs space-y-4 self-start"
@@ -3288,9 +3363,7 @@ function FitnessPage({ workouts, setWorkouts, todayStats, healthMetrics, onNavig
           </button>
         </form>
 
-        {/* Charts & Workout History */}
         <div className="lg:col-span-7 space-y-6">
-          {/* Weekly / Monthly Activity Chart */}
           <div className="bg-white rounded-3xl p-5 sm:p-6 border border-slate-100 shadow-xs space-y-4">
             <div className="flex items-center justify-between">
               <h2 className="font-bold text-base text-[#1B4332]">กราฟสรุปเวลาออกกำลังกาย (นาที)</h2>
@@ -3334,7 +3407,6 @@ function FitnessPage({ workouts, setWorkouts, todayStats, healthMetrics, onNavig
             </div>
           </div>
 
-          {/* Workout History List */}
           <div className="bg-white rounded-3xl p-5 sm:p-6 border border-slate-100 shadow-xs space-y-3">
             <h2 className="font-bold text-base text-[#1B4332]">ประวัติการออกกำลังกายล่าสุด</h2>
             <div className="space-y-2.5">
@@ -3375,7 +3447,7 @@ function FitnessPage({ workouts, setWorkouts, todayStats, healthMetrics, onNavig
 }
 
 // ============================================================================
-// 6. FOOD COMMUNITY PAGE (คอมมูนิตี้)
+// 6. COMMUNITY PAGE
 // ============================================================================
 
 function CommunityPage({ posts, setPosts, profile, showToast }) {
@@ -3416,7 +3488,7 @@ function CommunityPage({ posts, setPosts, profile, showToast }) {
     if (!newPost.title.trim() || !newPost.content.trim()) return;
     const created = {
       id: `post-${Date.now()}`,
-      author: `${profile.name} (${profile.faculty})`,
+      author: `${profile.name || 'นิสิต มศว'} (${profile.faculty})`,
       avatarColor: 'bg-[#1B4332]',
       category: newPost.category,
       title: newPost.title.trim(),
@@ -3467,7 +3539,7 @@ function CommunityPage({ posts, setPosts, profile, showToast }) {
                 ...p.comments,
                 {
                   id: `c-${Date.now()}`,
-                  user: profile.name.split(' ')[0],
+                  user: profile.name || 'นิสิต มศว',
                   text: text.trim(),
                   time: 'เมื่อสักครู่'
                 }
@@ -3487,7 +3559,6 @@ function CommunityPage({ posts, setPosts, profile, showToast }) {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-[#1B4332]">คอมมูนิตี้เด็ก มศว ชวนกิน</h1>
@@ -3503,7 +3574,6 @@ function CommunityPage({ posts, setPosts, profile, showToast }) {
         </button>
       </div>
 
-      {/* Category Filter Tabs */}
       <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
         {COMMUNITY_CATEGORIES.map((cat) => (
           <button
@@ -3520,7 +3590,6 @@ function CommunityPage({ posts, setPosts, profile, showToast }) {
         ))}
       </div>
 
-      {/* Community Feed */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {filteredPosts.map((post) => (
           <article
@@ -3528,7 +3597,6 @@ function CommunityPage({ posts, setPosts, profile, showToast }) {
             className="bg-white rounded-3xl overflow-hidden border border-slate-100 shadow-xs flex flex-col justify-between"
           >
             <div>
-              {/* Author Header */}
               <div className="p-4 flex items-center justify-between">
                 <div className="flex items-center gap-3">
                   <div
@@ -3546,7 +3614,6 @@ function CommunityPage({ posts, setPosts, profile, showToast }) {
                 </span>
               </div>
 
-              {/* Post Image */}
               <div className="relative h-56 bg-slate-100">
                 <img src={post.image} alt={post.title} className="w-full h-full object-cover" />
                 <div className="absolute bottom-3 left-3 right-3 flex items-center justify-between">
@@ -3559,14 +3626,12 @@ function CommunityPage({ posts, setPosts, profile, showToast }) {
                 </div>
               </div>
 
-              {/* Post Content */}
               <div className="p-4 sm:p-5 space-y-2">
                 <h3 className="font-bold text-base text-slate-900">{post.title}</h3>
                 <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">{post.content}</p>
               </div>
             </div>
 
-            {/* Likes & Comments Section */}
             <div className="px-4 sm:px-5 pb-4 pt-2 border-t border-slate-100 space-y-3">
               <div className="flex items-center gap-4">
                 <button
@@ -3584,7 +3649,6 @@ function CommunityPage({ posts, setPosts, profile, showToast }) {
                 </span>
               </div>
 
-              {/* Existing Comments */}
               {post.comments.length > 0 && (
                 <div className="space-y-1.5 bg-[#FAF8F5] p-3 rounded-2xl max-h-32 overflow-y-auto">
                   {post.comments.map((c) => (
@@ -3597,7 +3661,6 @@ function CommunityPage({ posts, setPosts, profile, showToast }) {
                 </div>
               )}
 
-              {/* Add Comment Box */}
               <div className="flex gap-2">
                 <input
                   type="text"
@@ -3623,7 +3686,6 @@ function CommunityPage({ posts, setPosts, profile, showToast }) {
         ))}
       </div>
 
-      {/* CREATE POST MODAL */}
       {showCreateModal && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white rounded-3xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-6 space-y-4 shadow-2xl">
@@ -3747,7 +3809,7 @@ function CommunityPage({ posts, setPosts, profile, showToast }) {
 }
 
 // ============================================================================
-// 7. PROFILE PAGE (โปรไฟล์)
+// 7. PROFILE PAGE
 // ============================================================================
 
 function ProfilePage({
@@ -3764,6 +3826,7 @@ function ProfilePage({
   foodLog,
   workouts,
   onResetDemoData,
+  onReopenOnboarding,
   showToast
 }) {
   const [isEditing, setIsEditing] = useState(false);
@@ -3792,16 +3855,15 @@ function ProfilePage({
 
   return (
     <div className="space-y-6">
-      {/* Profile Header Card */}
       <div className="bg-white rounded-3xl p-6 border border-slate-100 shadow-xs">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
           <div className="flex flex-col sm:flex-row sm:items-center gap-4">
             <div className="w-20 h-20 rounded-3xl bg-gradient-to-br from-[#1B4332] to-[#52B788] text-white text-2xl font-bold flex items-center justify-center shadow-md shrink-0">
-              {profile.name.charAt(0)}
+              {(profile.name || 'S').charAt(0)}
             </div>
             <div className="space-y-1">
               <div className="flex flex-wrap items-center gap-2">
-                <h1 className="text-xl sm:text-2xl font-bold text-slate-900">{profile.name}</h1>
+                <h1 className="text-xl sm:text-2xl font-bold text-slate-900">{profile.name || 'นิสิต มศว'}</h1>
                 <span className="px-3 py-0.5 rounded-full bg-[#D8F3DC] text-[#1B4332] text-xs font-semibold">
                   นิสิต มศว ประสานมิตร
                 </span>
@@ -3832,16 +3894,20 @@ function ProfilePage({
               <Edit3 className="w-4 h-4" /> {isEditing ? 'ยกเลิกการแก้ไข' : 'แก้ไขโปรไฟล์'}
             </button>
             <button
+              onClick={onReopenOnboarding}
+              className="px-4 py-2.5 rounded-xl bg-[#FAF8F5] border border-slate-200 text-slate-700 text-xs font-semibold hover:bg-slate-100 transition flex items-center gap-1.5"
+            >
+              <UserCheck className="w-4 h-4 text-[#2D6A4F]" /> เปิดหน้ากรอกข้อมูลเริ่มต้น
+            </button>
+            <button
               onClick={onResetDemoData}
               className="px-4 py-2.5 rounded-xl bg-slate-100 text-slate-600 text-xs font-semibold hover:bg-slate-200 transition flex items-center gap-1.5"
-              title="รีเซ็ตข้อมูลกลับเป็นค่าเริ่มต้น"
             >
               <RotateCcw className="w-4 h-4" /> รีเซ็ตข้อมูลตัวอย่าง
             </button>
           </div>
         </div>
 
-        {/* Edit Profile Inline Form */}
         {isEditing && (
           <form
             onSubmit={handleSaveProfile}
@@ -3857,7 +3923,7 @@ function ProfilePage({
               />
             </div>
             <div>
-              <label className="text-slate-600 font-semibold block mb-1">คณะ / ชั้นปี</label>
+              <label className="text-slate-600 font-semibold block mb-1">คณะ / สาขา</label>
               <input
                 type="text"
                 value={editForm.faculty}
@@ -3893,15 +3959,6 @@ function ProfilePage({
                 </button>
               </div>
             </div>
-            <div className="sm:col-span-2">
-              <label className="text-slate-600 font-semibold block mb-1">แนะนำตัวสั้นๆ</label>
-              <input
-                type="text"
-                value={editForm.bio}
-                onChange={(e) => setEditForm({ ...editForm, bio: e.target.value })}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200"
-              />
-            </div>
             <div className="sm:col-span-2 flex justify-end">
               <button
                 type="submit"
@@ -3914,7 +3971,6 @@ function ProfilePage({
         )}
       </div>
 
-      {/* Health & Budget Overview Strip */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
         <div className="bg-white rounded-2xl p-4 border border-slate-100">
           <p className="text-xs text-slate-500">งบอาหารต่อวัน</p>
@@ -3936,9 +3992,7 @@ function ProfilePage({
         </div>
       </div>
 
-      {/* Saved Restaurants & Saved Budget Meals */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Saved Restaurants */}
         <div className="bg-white rounded-3xl p-5 border border-slate-100 shadow-xs space-y-4">
           <h2 className="font-bold text-base text-[#1B4332]">
             ร้านอาหารที่บันทึกไว้ ({savedRestaurantsList.length})
@@ -3967,7 +4021,6 @@ function ProfilePage({
                   <button
                     onClick={() => onToggleSaveRestaurant(rest.id)}
                     className="p-2 text-[#F77F00] hover:bg-orange-50 rounded-xl"
-                    title="เลิกบันทึก"
                   >
                     <Bookmark className="w-4 h-4 fill-[#F77F00]" />
                   </button>
@@ -3977,7 +4030,6 @@ function ProfilePage({
           )}
         </div>
 
-        {/* Saved Budget Meals */}
         <div className="bg-white rounded-3xl p-5 border border-slate-100 shadow-xs space-y-4">
           <h2 className="font-bold text-base text-[#1B4332]">
             เมนูประหยัดงบที่บันทึกไว้ ({savedBudgetMeals.length})
@@ -4018,7 +4070,6 @@ function ProfilePage({
         </div>
       </div>
 
-      {/* Recent Activity Summary */}
       <div className="bg-white rounded-3xl p-5 border border-slate-100 shadow-xs grid grid-cols-1 md:grid-cols-2 gap-6">
         <div>
           <h3 className="font-bold text-sm text-[#1B4332] mb-3">ประวัติการกินล่าสุด ({foodLog.length})</h3>
