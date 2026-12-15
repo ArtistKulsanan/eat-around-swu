@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useMemo } from 'react';
-import ResearchExportCard from './ResearchExportCard';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import { createClient } from '@supabase/supabase-js';
 import {
   Home,
   Search,
@@ -17,48 +17,100 @@ import {
   Bookmark,
   Heart,
   MessageCircle,
-  ExternalLink,
   ChevronRight,
-  CheckCircle2,
-  Sparkles,
-  Utensils,
-  ChefHat,
   X,
-  RotateCcw,
-  Share2,
-  Edit3,
+  CheckCircle2,
+  ExternalLink,
+  LayoutGrid,
+  Sparkles,
   Scale,
   Activity,
+  RotateCcw,
+  Share2,
   Info,
-  UserCheck
+  Utensils,
+  ChefHat,
+  Edit3,
+  UserCheck,
+  RefreshCw
 } from 'lucide-react';
+import ResearchExportCard from './ResearchExportCard';
 
 // ============================================================================
-// INITIAL THAI STUDENT SAMPLE DATASET (SWU PRASARNMIT CAMPUS, BANGKOK)
+// SUPABASE CLIENT (ฐานข้อมูลกลางสำหรับโพสต์และคอมมูนิตี้ที่ทุกคนเห็นร่วมกัน)
+// ============================================================================
+
+const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL || '';
+const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY || '';
+
+const supabase =
+  SUPABASE_URL && SUPABASE_ANON_KEY
+    ? createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
+    : null;
+
+// ============================================================================
+// ERROR BOUNDARY
+// ============================================================================
+
+class ErrorBoundary extends React.Component {
+  constructor(props) {
+    super(props);
+    this.state = { hasError: false, errorMessage: '' };
+  }
+
+  static getDerivedStateFromError(error) {
+    return { hasError: true, errorMessage: error?.message || 'เกิดข้อผิดพลาดที่ไม่คาดคิด' };
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="min-h-screen bg-[#FAF8F5] flex items-center justify-center p-6 font-['Prompt',sans-serif]">
+          <div className="max-w-md w-full bg-white rounded-3xl p-6 shadow-xl border border-rose-200 text-center space-y-4">
+            <div className="w-14 h-14 rounded-2xl bg-rose-100 text-rose-600 flex items-center justify-center mx-auto font-bold text-2xl">
+              !
+            </div>
+            <h2 className="text-lg font-bold text-slate-800">ขออภัย ระบบแสดงผลขัดข้องชั่วคราว</h2>
+            <p className="text-xs text-slate-500">{this.state.errorMessage}</p>
+            <button
+              onClick={() => {
+                localStorage.clear();
+                window.location.reload();
+              }}
+              className="w-full py-3 rounded-xl bg-[#1B4332] text-white text-sm font-semibold hover:bg-[#2D6A4F] transition"
+            >
+              รีเซ็ตข้อมูลและโหลดหน้าเว็บใหม่
+            </button>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+// ============================================================================
+// SAMPLE DATA (ข้อมูลตัวอย่างรอบ มศว ประสานมิตร)
 // ============================================================================
 
 const FOOD_CATEGORIES = [
   'ทั้งหมด',
-  'อาหารไทย',
   'อาหารตามสั่ง',
   'ก๋วยเตี๋ยว',
-  'อาหารญี่ปุ่น',
-  'อาหารเกาหลี',
-  'อาหารอีสาน',
   'อาหารสุขภาพ',
   'คาเฟ่ & เครื่องดื่ม',
-  'ของหวาน',
-  'อาหารร้านสะดวกซื้อ',
-  'อื่นๆ'
+  'อาหารอีสาน',
+  'อาหารญี่ปุ่น',
+  'อาหารไทย'
 ];
 
 const CAMPUS_LOCATIONS = [
   'ทั้งหมด',
-  'ตลาดนัด มศว (อังคาร/พฤหัส)',
-  'ซอยประสานมิตร / สุขุมวิท 23',
-  'หน้าประตู 4 มศว',
-  'ตึกไข่ดาว / โรงอาหารกลาง',
-  'อโศก / เพชรบุรี'
+  'ซอยประสานมิตร',
+  'ตลาดนัด มศว',
+  'หน้าประตู 4',
+  'สุขุมวิท 23',
+  'อโศก'
 ];
 
 const INITIAL_RESTAURANTS = [
@@ -66,201 +118,195 @@ const INITIAL_RESTAURANTS = [
     id: 'rest-1',
     name: 'ป้าแต๋วตามสั่ง ซอยประสานมิตร',
     category: 'อาหารตามสั่ง',
+    location: 'ซอยประสานมิตร',
+    distance: '180 ม. จากประตู 1 มศว',
+    distanceMeters: 180,
     priceRange: '50–80 บาท',
     avgPrice: 55,
     rating: 4.8,
     reviewCount: 142,
-    distance: '180 ม. จากประตู 4',
-    distanceMeters: 180,
-    location: 'ซอยประสานมิตร / สุขุมวิท 23',
-    address: 'ซอยสุขุมวิท 23 (ประสานมิตร) แขวงคลองเตยเหนือ เขตวัฒนา กรุงเทพฯ (ข้อมูลตัวอย่าง)',
-    hours: '07:30 - 16:30 น. (จันทร์-เสาร์)',
+    hours: '07:30 - 19:30 น. (จันทร์-เสาร์)',
+    address: 'ซอยสุขุมวิท 23 (ประสานมิตร) แขวงคลองเตยเหนือ เขตวัฒนา กรุงเทพฯ',
     image: 'https://images.unsplash.com/photo-1562565652-a0d8f0c59eb4?auto=format&fit=crop&w=800&q=80',
-    description: 'ร้านตามสั่งขวัญใจเด็ก มศว ให้ข้าวเยอะมาก ราคานิสิต มีน้ำซุปกระดูกหมูให้ตักฟรี ทีเด็ดคือกระเพราหมูสับไข่ดาวกรอบและหมูกรอบคั่วพริกเกลือ',
-    mapCoords: { x: 64, y: 42 },
+    description: 'ร้านตามสั่งขวัญใจเด็ก มศว ให้ข้าวเยอะ อร่อย รวดเร็ว มีน้ำซุปกระดูกหมูตักฟรีไม่อั้น',
+    mapCoords: { x: 35, y: 42 },
     menus: [
-      { id: 'm-101', name: 'ข้าวกะเพราไก่ชิ้น + ไข่ดาว', price: 55, calories: 560, protein: 28, carbs: 62, fat: 21 },
-      { id: 'm-102', name: 'ข้าวหมูกระเทียมพริกไทย', price: 50, calories: 540, protein: 25, carbs: 64, fat: 19 },
-      { id: 'm-103', name: 'สุกี้น้ำอกไก่ (ไม่ใส่วุ้นเส้นเยอะ)', price: 55, calories: 340, protein: 30, carbs: 32, fat: 9 },
-      { id: 'm-104', name: 'ข้าวผัดไข่ใส่ผักรวม', price: 45, calories: 480, protein: 16, carbs: 68, fat: 15 }
+      { id: 'm1', name: 'ข้าวกะเพราไก่ชิ้น + ไข่ดาว', price: 55, calories: 560, protein: 28, carbs: 62, fat: 21 },
+      { id: 'm2', name: 'ข้าวผัดหมูไม่ใส่ผงชูรส', price: 50, calories: 520, protein: 22, carbs: 68, fat: 17 },
+      { id: 'm3', name: 'สุกี้น้ำอกไก่ผักรวม', price: 55, calories: 340, protein: 30, carbs: 32, fat: 9 }
     ],
     reviews: [
-      { id: 'rev-1', user: 'มิ้นท์ มนุษย์ฯ ปี 3', rating: 5, text: 'ให้เยอะจนกินแทบไม่หมด 55 บาทได้ไข่ดาวด้วย คุ้มสุดในซอย!', date: '2 วันที่แล้ว' },
-      { id: 'rev-2', user: 'เจมส์ นวัตกรรมฯ ปี 2', rating: 4.5, text: 'ช่วงเที่ยงคนเยอะหน่อย แนะนำสั่งผ่านไลน์หรือไปก่อน 11.45 น.', date: '1 สัปดาห์ที่แล้ว' }
+      { id: 'r1', user: 'พลอย มนุษย์ฯ ปี 3', rating: 5, text: 'ให้ข้าวพูนจานมาก กินมื้อเดียวอิ่มยันเย็น คุ้มสุดๆ ค่ะ', date: '2 วันที่แล้ว' },
+      { id: 'r2', user: 'นนท์ วิศวะฯ ปี 2', rating: 5, text: 'กะเพราไก่ชิ้นผัดแห้งๆ อร่อยจริง น้ำซุปฟรีดีมาก', date: '5 วันที่แล้ว' }
     ]
   },
   {
     id: 'rest-2',
-    name: 'ก๋วยเตี๋ยวต้มยำตำลึง ประตู 4',
-    category: 'ก๋วยเตี๋ยว',
+    name: 'SWU Green Bowl อาหารคลีน & สลัดโรล',
+    category: 'อาหารสุขภาพ',
+    location: 'ตลาดนัด มศว',
+    distance: '50 ม. ใจกลางตลาดนัด มศว',
+    distanceMeters: 50,
     priceRange: '50–80 บาท',
-    avgPrice: 50,
-    rating: 4.7,
+    avgPrice: 69,
+    rating: 4.9,
     reviewCount: 98,
-    distance: '90 ม. หน้าประตู 4',
-    distanceMeters: 90,
-    location: 'หน้าประตู 4 มศว',
-    address: 'หน้าประตู 4 มหาวิทยาลัยศรีนครินทรวิโรฒ ประสานมิตร (ข้อมูลตัวอย่าง)',
-    hours: '08:00 - 15:30 น. (ทุกวัน)',
-    image: 'https://images.unsplash.com/photo-1555126634-323283e090fa?auto=format&fit=crop&w=800&q=80',
-    description: 'ก๋วยเตี๋ยวต้มยำมะนาวสด รสจัดจ้านถึงใจ ใส่ใบตำลึงสดและถั่วลิสงคั่วเอง ธรรมดา 50 บาท พิเศษ 60 บาท อิ่มกำลังดี',
-    mapCoords: { x: 46, y: 66 },
+    hours: '07:00 - 15:00 น. (อังคาร & พฤหัสบดี)',
+    address: 'ลานตลาดนัด มศว ประสานมิตร (SWU Market)',
+    image: 'https://images.unsplash.com/photo-1512621776951-a57141f2eefd?auto=format&fit=crop&w=800&q=80',
+    description: 'ร้านอาหารคลีนและสลัดอกไก่สำหรับสายรักสุขภาพและนิสิตที่คุมแคลอรี น้ำสลัดโฮมเมดไขมันต่ำ',
+    mapCoords: { x: 52, y: 55 },
     menus: [
-      { id: 'm-201', name: 'เส้นเล็กต้มยำหมูสับตำลึง', price: 50, calories: 410, protein: 22, carbs: 54, fat: 11 },
-      { id: 'm-202', name: 'เกาเหลาหมูรวม + ข้าวเปล่า', price: 60, calories: 450, protein: 29, carbs: 52, fat: 13 },
-      { id: 'm-203', name: 'บะหมี่แห้งต้มยำไม่ใส่กากหมู', price: 50, calories: 390, protein: 21, carbs: 55, fat: 8 }
+      { id: 'm4', name: 'ข้าวไรซ์เบอร์รี่อกไก่นุ่มพริกไทยดำ', price: 69, calories: 420, protein: 38, carbs: 46, fat: 7 },
+      { id: 'm5', name: 'สลัดโรลปูอัดไข่กุ้ง (8 ชิ้น)', price: 55, calories: 290, protein: 16, carbs: 38, fat: 8 },
+      { id: 'm6', name: 'อกไก่ปั่นโปรตีนสูง รสโกโก้', price: 65, calories: 240, protein: 35, carbs: 14, fat: 3 }
     ],
     reviews: [
-      { id: 'rev-3', user: 'แพรว ศึกษาศาสตร์ ปี 4', rating: 5, text: 'ต้มยำมะนาวแท้ หอมมาก กินตั้งแต่ปี 1 จนตอนนี้ปี 4 แล้วค่ะ', date: '3 วันที่แล้ว' }
+      { id: 'r3', user: 'ต้น พลศึกษา ปี 3', rating: 5, text: 'อกไก่นุ่มไม่ฝืดคอเลย โปรตีนแน่นมาก กินหลังเล่นเวทประจำ', date: '1 วันที่แล้ว' }
     ]
   },
   {
     id: 'rest-3',
-    name: 'SWU Green Bowl อาหารคลีน & สลัดโรล',
-    category: 'อาหารสุขภาพ',
-    priceRange: '50–80 บาท',
-    avgPrice: 69,
-    rating: 4.9,
-    reviewCount: 115,
-    distance: '120 ม. ตลาดนัด มศว',
-    distanceMeters: 120,
-    location: 'ตลาดนัด มศว (อังคาร/พฤหัส)',
-    address: 'ลานตลาดนัด มศว ประสานมิตร (วันอังคาร & พฤหัสบดี) (ข้อมูลตัวอย่าง)',
-    hours: '07:00 - 14:30 น. (อังคาร และ พฤหัสบดี)',
-    image: 'https://images.unsplash.com/photo-1512621776951-a57141f2eefd?auto=format&fit=crop&w=800&q=80',
-    description: 'อาหารคลีนราคานักศึกษา อกไก่นุ่มซูวี ข้าวไรซ์เบอร์รี่ออร์แกนิก และสลัดโรลน้ำจิ้มซีฟู้ดงาขาว คำนวณแคลอรีและโปรตีนให้ทุกกล่อง',
-    mapCoords: { x: 35, y: 45 },
+    name: 'ก๋วยเตี๋ยวเรือลุงพล ประตู 4',
+    category: 'ก๋วยเตี๋ยว',
+    location: 'หน้าประตู 4',
+    distance: '90 ม. หน้าประตู 4 มศว',
+    distanceMeters: 90,
+    priceRange: 'ต่ำกว่า 50 บาท',
+    avgPrice: 40,
+    rating: 4.6,
+    reviewCount: 215,
+    hours: '08:30 - 18:00 น. (ทุกวัน)',
+    address: 'หน้าประตู 4 มศว ฝั่งคลองแสนแสบ กรุงเทพฯ',
+    image: 'https://images.unsplash.com/photo-1555126634-323283e090fa?auto=format&fit=crop&w=800&q=80',
+    description: 'ก๋วยเตี๋ยวเรือชามละ 20-40 บาท น้ำซุปเข้มข้นหอมเครื่องเทศ ผักสดและโหระพาเติมได้ไม่อั้น',
+    mapCoords: { x: 25, y: 68 },
     menus: [
-      { id: 'm-301', name: 'ข้าวไรซ์เบอร์รี่อกไก่นุ่มพริกไทยดำ', price: 69, calories: 420, protein: 38, carbs: 46, fat: 7 },
-      { id: 'm-302', name: 'สลัดโรลปูอัดไข่กุ้ง (8 ชิ้น)', price: 50, calories: 260, protein: 14, carbs: 34, fat: 6 },
-      { id: 'm-303', name: 'อกไก่ปั่นโปรตีนสูง รสโกโก้กล้วยหอม', price: 55, calories: 290, protein: 35, carbs: 28, fat: 3 }
+      { id: 'm7', name: 'เส้นเล็กหมูน้ำตก (พิเศษ)', price: 45, calories: 390, protein: 21, carbs: 52, fat: 11 },
+      { id: 'm8', name: 'เกาเหลาหมูรวม + ข้าวเปล่า', price: 50, calories: 410, protein: 26, carbs: 48, fat: 12 }
     ],
     reviews: [
-      { id: 'rev-4', user: 'ต้น พลศึกษา ปี 3', rating: 5, text: 'สายเวทห้ามพลาด อกไก่นุ่มมากไม่ฝืดคอ โปรตีนแน่นในราคา 69 บาท', date: 'เมื่อวาน' }
+      { id: 'r4', user: 'มายด์ ศึกษาศาสตร์ ปี 1', rating: 4.5, text: 'ประหยัดงบสุดๆ สั่งพิเศษ 45 บาทอิ่มพอดีมื้อเที่ยงเลยค่ะ', date: '3 วันที่แล้ว' }
     ]
   },
   {
     id: 'rest-4',
-    name: 'โรงอาหารตึกไข่ดาว (โซนข้าวราดแกง)',
-    category: 'อาหารไทย',
-    priceRange: 'ต่ำกว่า 50 บาท',
-    avgPrice: 40,
-    rating: 4.5,
-    reviewCount: 210,
-    distance: 'ในรั้ว มศว (อาคารนวัตกรรมฯ)',
-    distanceMeters: 40,
-    location: 'ตึกไข่ดาว / โรงอาหารกลาง',
-    address: 'ชั้น 1 อาคารนวัตกรรม ศาสตราจารย์ ดร.สาโรช บัวศรี มศว ประสานมิตร (ข้อมูลตัวอย่าง)',
-    hours: '06:30 - 15:00 น. (จันทร์-ศุกร์)',
-    image: 'https://images.unsplash.com/photo-1540189549336-e6e99c3679fe?auto=format&fit=crop&w=800&q=80',
-    description: 'จุดพึ่งพิงยามสิ้นเดือนของนิสิต มศว ข้าวราดแกง 1 อย่าง 35 บาท 2 อย่าง 40-45 บาท แอร์เย็นฉ่ำ มีเมนูหลากหลายทุกวัน',
-    mapCoords: { x: 52, y: 34 },
+    name: 'Prasanmit Matcha & Slow Bar',
+    category: 'คาเฟ่ & เครื่องดื่ม',
+    location: 'สุขุมวิท 23',
+    distance: '240 ม. ซอยสุขุมวิท 23',
+    distanceMeters: 240,
+    priceRange: '50–80 บาท',
+    avgPrice: 65,
+    rating: 4.7,
+    reviewCount: 84,
+    hours: '07:30 - 17:30 น. (จันทร์-ศุกร์)',
+    address: 'ปากซอยประสานมิตร แยก 2 ถนนสุขุมวิท 23',
+    image: 'https://images.unsplash.com/photo-1515823064-d6e0c04616a7?auto=format&fit=crop&w=800&q=80',
+    description: 'คาเฟ่มินิมอลใกล้มหาวิทยาลัย มีปลั๊กไฟและ Wi-Fi ฟรี มัทฉะแท้และกาแฟคั่วกลางราคานิสิต',
+    mapCoords: { x: 68, y: 35 },
     menus: [
-      { id: 'm-401', name: 'ข้าวราดแกง 2 อย่าง (ผัดผัก + ไข่พะโล้)', price: 40, calories: 490, protein: 20, carbs: 65, fat: 15 },
-      { id: 'm-402', name: 'ข้าวราดแกง 1 อย่าง (คั่วกลิ้งอกไก่)', price: 35, calories: 410, protein: 24, carbs: 58, fat: 9 },
-      { id: 'm-403', name: 'ต้มจืดเต้าหู้หมูสับ + ข้าวสวย', price: 40, calories: 360, protein: 21, carbs: 50, fat: 8 }
+      { id: 'm9', name: 'อเมริกาโน่เย็น (ไม่หวาน)', price: 55, calories: 15, protein: 0, carbs: 3, fat: 0 },
+      { id: 'm10', name: 'เพียวมัทฉะลาเต้ (หวานน้อย 25%)', price: 75, calories: 130, protein: 6, carbs: 14, fat: 5 }
     ],
     reviews: [
-      { id: 'rev-5', user: 'บีม สังคมศาสตร์ ปี 1', rating: 4.5, text: 'ประหยัดสุดๆ แถมตากแอร์อ่านหนังสือต่อได้เลย', date: '4 วันที่แล้ว' }
+      { id: 'r5', user: 'ฟ้า นวัตกรรมฯ ปี 4', rating: 5, text: 'ร้านเงียบ เหมาะมานั่งปั่นโปรเจกต์ช่วงบ่ายมากค่ะ', date: '4 วันที่แล้ว' }
     ]
   },
   {
     id: 'rest-5',
-    name: 'แซ่บอีสานหน้ามอ ส้มตำไก่ย่าง',
+    name: 'แซ่บนัวอีสานหลังมอ',
     category: 'อาหารอีสาน',
+    location: 'หน้าประตู 4',
+    distance: '140 ม. ซอยหลังประตู 4',
+    distanceMeters: 140,
     priceRange: '50–80 บาท',
     avgPrice: 65,
-    rating: 4.6,
-    reviewCount: 84,
-    distance: '220 ม. ซอยสุขุมวิท 23',
-    distanceMeters: 220,
-    location: 'ซอยประสานมิตร / สุขุมวิท 23',
-    address: 'ซอยสุขุมวิท 23 แยก 2 ใกล้ มศว ประสานมิตร (ข้อมูลตัวอย่าง)',
-    hours: '10:30 - 20:00 น. (ทุกวัน)',
-    image: 'https://images.unsplash.com/photo-1559314809-0d155014e29e?auto=format&fit=crop&w=800&q=80',
-    description: 'ส้มตำปูปลาร้านัวๆ ลาบหมู อกไก่ย่างสมุนไพร เหมาะกับชวนเพื่อนมาแชร์กันหลังเลิกเรียน ราคาหารกันแล้วตกคนละไม่ถึง 70 บาท',
-    mapCoords: { x: 74, y: 55 },
+    rating: 4.7,
+    reviewCount: 119,
+    hours: '10:30 - 21:00 น. (ทุกวัน)',
+    address: 'ซอยหลังประตู 4 มศว แขวงคลองเตยเหนือ กรุงเทพฯ',
+    image: 'https://images.unsplash.com/photo-1569562211093-4ed0d0758f12?auto=format&fit=crop&w=800&q=80',
+    description: 'ส้มตำปูปลาร้านัวๆ ไก่ย่างหนังกรอบ ลาบหมูรสเด็ด หารกับเพื่อนตกคนละไม่ถึง 70 บาท',
+    mapCoords: { x: 30, y: 78 },
     menus: [
-      { id: 'm-501', name: 'ส้มตำไทย + ข้าวเหนียว', price: 50, calories: 330, protein: 6, carbs: 66, fat: 4 },
-      { id: 'm-502', name: 'อกไก่ย่างสมุนไพร + ข้าวเหนียว', price: 65, calories: 440, protein: 36, carbs: 54, fat: 8 },
-      { id: 'm-503', name: 'ลาบหมูไม่ติดมัน + ผักสด', price: 60, calories: 250, protein: 24, carbs: 10, fat: 12 }
+      { id: 'm11', name: 'ส้มตำไทยไข่เค็ม + ข้าวเหนียว', price: 60, calories: 380, protein: 11, carbs: 64, fat: 9 },
+      { id: 'm12', name: 'ลาบอกไก่ + ผักสดจานใหญ่', price: 65, calories: 260, protein: 32, carbs: 12, fat: 7 }
     ],
     reviews: [
-      { id: 'rev-6', user: 'น้ำหวาน ศิลปกรรม ปี 2', rating: 4.5, text: 'อกไก่ย่างหนังกรอบเนื้อฉ่ำ กินกับส้มตำไทยคือฟินมาก', date: '5 วันที่แล้ว' }
+      { id: 'r6', user: 'บีม ศิลปกรรมฯ ปี 2', rating: 5, text: 'ลาบอกไก่โปรตีนสูงมาก สั่งไม่ใส่น้ำตาลคือดีสุดๆ', date: '1 สัปดาห์ที่แล้ว' }
     ]
   },
   {
     id: 'rest-6',
-    name: 'Katsu & Don อโศก-ประสานมิตร',
+    name: 'Katsu & Donburi Asoke',
     category: 'อาหารญี่ปุ่น',
+    location: 'อโศก',
+    distance: '380 ม. ฝั่งถนนอโศกมนตรี',
+    distanceMeters: 380,
     priceRange: '81–120 บาท',
     avgPrice: 95,
-    rating: 4.7,
+    rating: 4.6,
     reviewCount: 76,
-    distance: '350 ม. ฝั่งอโศก',
-    distanceMeters: 350,
-    location: 'อโศก / เพชรบุรี',
-    address: 'ถนนอโศกมนตรี ใกล้ทางเชื่อม มศว (ข้อมูลตัวอย่าง)',
     hours: '11:00 - 20:30 น. (ทุกวัน)',
-    image: 'https://images.unsplash.com/photo-1580822184713-fc5400e7fe10?auto=format&fit=crop&w=800&q=80',
-    description: 'ข้าวหน้าญี่ปุ่นสไตล์โฮมเมด ราคานักศึกษา ข้าวหน้าไก่เทอริยากิ ข้าวหน้าหมูทงคัตสึ เสิร์ฟพร้อมซุปมิโสะฟรี',
-    mapCoords: { x: 24, y: 28 },
+    address: 'ถนนอโศกมนตรี ใกล้แยกอโศก-เพชรบุรี',
+    image: 'https://images.unsplash.com/photo-1546069901-d5bfd2cbfb1f?auto=format&fit=crop&w=800&q=80',
+    description: 'ข้าวหน้าญี่ปุ่นจานด่วน ราคานักศึกษา ข้าวหน้าไก่เทอริยากิและข้าวหน้าหมูทงคัตสึซอสเข้มข้น',
+    mapCoords: { x: 78, y: 62 },
     menus: [
-      { id: 'm-601', name: 'ข้าวหน้าไก่ย่างเทอริยากิ + ซุปมิโสะ', price: 89, calories: 580, protein: 32, carbs: 72, fat: 16 },
-      { id: 'm-602', name: 'ข้าวหน้าหมูทงคัตสึราดไข่', price: 99, calories: 690, protein: 30, carbs: 78, fat: 26 },
-      { id: 'm-603', name: 'ข้าวหน้าแซลมอนเบิร์นไฟ (มินิ)', price: 119, calories: 470, protein: 28, carbs: 58, fat: 13 }
+      { id: 'm13', name: 'ข้าวหน้าไก่ย่างเทอริยากิไข่ออนเซ็น', price: 89, calories: 540, protein: 34, carbs: 66, fat: 14 },
+      { id: 'm14', name: 'ข้าวหน้าปลาซาบะย่างซีอิ๊ว', price: 99, calories: 580, protein: 31, carbs: 60, fat: 22 }
     ],
     reviews: [
-      { id: 'rev-7', user: 'ภูมิ วิศวะฯ ปี 3', rating: 5, text: 'วันไหนอยากให้รางวัลตัวเองหลังสอบเสร็จ ต้องมาร้านนี้เลย', date: '1 สัปดาห์ที่แล้ว' }
+      { id: 'r7', user: 'เคน บริหารฯ ปี 3', rating: 4.5, text: 'วันไหนอยากกินอาหารญี่ปุ่นในงบไม่เกินร้อย ร้านนี้ตอบโจทย์ครับ', date: '6 วันที่แล้ว' }
     ]
   },
   {
     id: 'rest-7',
-    name: 'Prasarnmit Brew & Matcha Cafe',
-    category: 'คาเฟ่ & เครื่องดื่ม',
-    priceRange: '50–80 บาท',
-    avgPrice: 60,
-    rating: 4.8,
-    reviewCount: 130,
-    distance: '150 ม. ซอยประสานมิตร',
-    distanceMeters: 150,
-    location: 'ซอยประสานมิตร / สุขุมวิท 23',
-    address: 'ซอยประสานมิตร ตรงข้ามหอพักนิสิต (ข้อมูลตัวอย่าง)',
-    hours: '07:30 - 18:00 น. (ทุกวัน)',
-    image: 'https://images.unsplash.com/photo-1536256263959-770b48d82b0a?auto=format&fit=crop&w=800&q=80',
-    description: 'คาเฟ่มินิมอลโทนเขียวอบอุ่น มีปลั๊กไฟและ Wi-Fi ฟรีสำหรับนั่งทำงานกลุ่ม อเมริกาโน่เริ่มต้น 50 บาท มัทฉะลาเต้เลือกความหวานได้ 0-100%',
-    mapCoords: { x: 60, y: 58 },
+    name: 'ข้าวแกงปักษ์ใต้แม่สมศรี',
+    category: 'อาหารไทย',
+    location: 'ซอยประสานมิตร',
+    distance: '210 ม. ซอยประสานมิตร',
+    distanceMeters: 210,
+    priceRange: 'ต่ำกว่า 50 บาท',
+    avgPrice: 45,
+    rating: 4.5,
+    reviewCount: 163,
+    hours: '06:30 - 15:30 น. (จันทร์-เสาร์)',
+    address: 'ซอยสุขุมวิท 23 (ประสานมิตร) ใกล้ตึกแกรมมี่',
+    image: 'https://images.unsplash.com/photo-1512058564366-18510be2db19?auto=format&fit=crop&w=800&q=80',
+    description: 'ข้าวราดแกง 1 อย่าง 40 บาท 2 อย่าง 45-50 บาท มีผักสดและน้ำพริกกะปิบริการฟรี',
+    mapCoords: { x: 45, y: 28 },
     menus: [
-      { id: 'm-701', name: 'อเมริกาโน่เย็น (ไม่หวาน)', price: 50, calories: 15, protein: 0, carbs: 3, fat: 0 },
-      { id: 'm-702', name: 'มัทฉะลาเต้ (หวาน 25%)', price: 65, calories: 120, protein: 6, carbs: 14, fat: 4 },
-      { id: 'm-703', name: 'ครัวซองต์โฮลวีทแฮมชีส', price: 65, calories: 310, protein: 14, carbs: 30, fat: 15 }
+      { id: 'm15', name: 'ข้าวราดคั่วกลิ้งอกไก่ + ไข่ต้ม', price: 45, calories: 470, protein: 29, carbs: 58, fat: 12 },
+      { id: 'm16', name: 'ข้าวราดผัดฟักทองใส่ไข่ + ปลาทูทอด', price: 50, calories: 510, protein: 24, carbs: 62, fat: 17 }
     ],
     reviews: [
-      { id: 'rev-8', user: 'อิงค์ บริหารฯ ปี 2', rating: 5, text: 'มัทฉะหอมมาก สั่งหวาน 25% กำลังดี นั่งปั่นงานได้ยาวๆ', date: '3 วันที่แล้ว' }
+      { id: 'r8', user: 'แพรว สังคมศาสตร์ ปี 3', rating: 4.5, text: 'มื้อเช้าก่อนเข้าเรียน 8 โมงต้องร้านนี้เลย เร็วและประหยัดมาก', date: '3 วันที่แล้ว' }
     ]
   },
   {
     id: 'rest-8',
-    name: 'Seoul Oppa ต๊อกบกกี & คิมบับ',
-    category: 'อาหารเกาหลี',
-    priceRange: '50–80 บาท',
-    avgPrice: 75,
-    rating: 4.6,
-    reviewCount: 64,
-    distance: '130 ม. ตลาดนัด มศว',
-    distanceMeters: 130,
-    location: 'ตลาดนัด มศว (อังคาร/พฤหัส)',
-    address: 'โซนอาหารนานาชาติ ตลาดนัด มศว (ข้อมูลตัวอย่าง)',
-    hours: '08:30 - 15:00 น. (อังคาร และ พฤหัสบดี)',
-    image: 'https://images.unsplash.com/photo-1590301157890-4810ed352733?auto=format&fit=crop&w=800&q=80',
-    description: 'คิมบับม้วนสดคำโต ไก่ทอดซอสเกาหลี และต๊อกบกกีชีสยืด ราคานักศึกษา เริ่มต้นกล่องละ 55 บาท',
-    mapCoords: { x: 38, y: 52 },
+    name: 'โรงอาหารกลาง มศว (ตึกไข่ดาว)',
+    category: 'อาหารตามสั่ง',
+    location: 'ตลาดนัด มศว',
+    distance: '30 ม. ภายใน มศว ประสานมิตร',
+    distanceMeters: 30,
+    priceRange: 'ต่ำกว่า 50 บาท',
+    avgPrice: 40,
+    rating: 4.8,
+    reviewCount: 310,
+    hours: '07:00 - 17:00 น. (จันทร์-ศุกร์)',
+    address: 'อาคารโรงอาหารกลาง มศว ประสานมิตร',
+    image: 'https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&w=800&q=80',
+    description: 'ศูนย์รวมอาหารราคานิสิตในรั้ว มศว เริ่มต้น 35-45 บาท ครบทั้งข้าวราดแกง ก๋วยเตี๋ยว และผลไม้สด',
+    mapCoords: { x: 48, y: 48 },
     menus: [
-      { id: 'm-801', name: 'คิมบับทูน่ามาโย (8 ชิ้น)', price: 65, calories: 430, protein: 19, carbs: 60, fat: 12 },
-      { id: 'm-802', name: 'ไก่ทอดซอสเกาหลี + ข้าวญี่ปุ่น', price: 79, calories: 590, protein: 26, carbs: 68, fat: 22 }
+      { id: 'm17', name: 'ข้าวมันไก่ต้มไม่เอาหนัง', price: 40, calories: 460, protein: 27, carbs: 58, fat: 11 },
+      { id: 'm18', name: 'ก๋วยเตี๋ยวต้มยำหมูสับตำลึง', price: 40, calories: 410, protein: 22, carbs: 54, fat: 11 }
     ],
     reviews: [
-      { id: 'rev-9', user: 'มายด์ เอกเกาหลี ปี 3', rating: 4.5, text: 'คิมบับไส้แน่นมาก ซื้อไปกินก่อนเข้าคลาสบ่ายคือสะดวกสุด', date: '6 วันที่แล้ว' }
+      { id: 'r9', user: 'ภูมิ บัญชี ปี 2', rating: 5, text: 'ถูกและดีที่สุดในย่านอโศกแล้วครับ 40 บาทอิ่มจุกๆ', date: 'เมื่อวาน' }
     ]
   }
 ];
@@ -268,22 +314,37 @@ const INITIAL_RESTAURANTS = [
 const BUDGET_ITEMS = [
   {
     id: 'b-1',
-    name: 'ข้าวราดแกง 2 อย่าง (ตึกไข่ดาว)',
+    name: 'ข้าวมันไก่ต้มไม่เอาหนัง (โรงอาหาร มศว)',
     source: 'ร้านอาหารรอบ มศว',
     sourceKey: 'restaurant',
     price: 40,
-    calories: 490,
-    protein: 20,
-    carbs: 65,
-    fat: 15,
+    calories: 460,
+    protein: 27,
+    carbs: 58,
+    fat: 11,
     fillingScore: 5,
-    isHealthy: false,
-    tag: 'ประหยัดสุด อิ่มนาน',
-    image: 'https://images.unsplash.com/photo-1540189549336-e6e99c3679fe?auto=format&fit=crop&w=400&q=80'
+    isHealthy: true,
+    tag: 'อิ่มคุ้ม 40 บาท',
+    image: 'https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&w=400&q=80'
   },
   {
     id: 'b-2',
-    name: 'ข้าวกะเพราไก่ชิ้น + ไข่ดาว (ซอยประสานมิตร)',
+    name: 'ก๋วยเตี๋ยวเรือหมูน้ำตกพิเศษ (หน้าประตู 4)',
+    source: 'ร้านอาหารรอบ มศว',
+    sourceKey: 'restaurant',
+    price: 45,
+    calories: 390,
+    protein: 21,
+    carbs: 52,
+    fat: 11,
+    fillingScore: 4,
+    isHealthy: false,
+    tag: 'ราคานิสิต',
+    image: 'https://images.unsplash.com/photo-1555126634-323283e090fa?auto=format&fit=crop&w=400&q=80'
+  },
+  {
+    id: 'b-3',
+    name: 'ข้าวกะเพราไก่ชิ้น + ไข่ดาว (ป้าแต๋ว)',
     source: 'ร้านอาหารรอบ มศว',
     sourceKey: 'restaurant',
     price: 55,
@@ -293,23 +354,8 @@ const BUDGET_ITEMS = [
     fat: 21,
     fillingScore: 5,
     isHealthy: false,
-    tag: 'ยอดฮิตเด็ก มศว',
+    tag: 'ยอดฮิต มศว',
     image: 'https://images.unsplash.com/photo-1562565652-a0d8f0c59eb4?auto=format&fit=crop&w=400&q=80'
-  },
-  {
-    id: 'b-3',
-    name: 'สุกี้น้ำอกไก่ (ร้านตามสั่งประตู 4)',
-    source: 'ร้านอาหารรอบ มศว',
-    sourceKey: 'restaurant',
-    price: 55,
-    calories: 340,
-    protein: 30,
-    carbs: 32,
-    fat: 9,
-    fillingScore: 4,
-    isHealthy: true,
-    tag: 'แคลอรีต่ำ โปรตีนดี',
-    image: 'https://images.unsplash.com/photo-1555126634-323283e090fa?auto=format&fit=crop&w=400&q=80'
   },
   {
     id: 'b-4',
@@ -321,94 +367,94 @@ const BUDGET_ITEMS = [
     protein: 38,
     carbs: 46,
     fat: 7,
-    fillingScore: 4,
+    fillingScore: 5,
     isHealthy: true,
     tag: 'โปรตีนสูง 38g',
     image: 'https://images.unsplash.com/photo-1512621776951-a57141f2eefd?auto=format&fit=crop&w=400&q=80'
   },
   {
     id: 'b-5',
-    name: 'ก๋วยเตี๋ยวต้มยำหมูสับตำลึง (ประตู 4)',
-    source: 'ร้านอาหารรอบ มศว',
-    sourceKey: 'restaurant',
-    price: 50,
-    calories: 410,
-    protein: 22,
-    carbs: 54,
-    fat: 11,
-    fillingScore: 4,
+    name: 'อกไก่นุ่ม 7-Eleven (1 ซอง)',
+    source: '7-Eleven',
+    sourceKey: 'convenience',
+    price: 40,
+    calories: 150,
+    protein: 27,
+    carbs: 3,
+    fat: 3,
+    fillingScore: 3,
     isHealthy: true,
-    tag: 'อิ่มพอดี 50 บาท',
-    image: 'https://images.unsplash.com/photo-1555126634-323283e090fa?auto=format&fit=crop&w=400&q=80'
+    tag: 'โปรตีนล้วน 27g',
+    image: 'https://images.unsplash.com/photo-1604908176997-125f25cc6f3d?auto=format&fit=crop&w=400&q=80'
   },
   {
     id: 'b-6',
-    name: 'อกไก่นุ่มพริกไทยดำ + ข้าวไรซ์เบอร์รี่ (7-Eleven)',
-    source: 'ร้านสะดวกซื้อ 7-Eleven',
+    name: 'ไข่ต้มแพ็ก 2 ฟอง (7-Eleven)',
+    source: '7-Eleven',
     sourceKey: 'convenience',
-    price: 59,
-    calories: 380,
-    protein: 33,
-    carbs: 45,
-    fat: 6,
-    fillingScore: 4,
+    price: 20,
+    calories: 155,
+    protein: 13,
+    carbs: 1,
+    fat: 11,
+    fillingScore: 3,
     isHealthy: true,
-    tag: 'เซตลีนยอดฮิต',
-    image: 'https://images.unsplash.com/photo-1532550907401-a500c9a57435?auto=format&fit=crop&w=400&q=80'
+    tag: 'ประหยัด 20 บาท',
+    image: 'https://images.unsplash.com/photo-1482049016688-2d3e1b311543?auto=format&fit=crop&w=400&q=80'
   },
   {
     id: 'b-7',
-    name: 'แซนด์วิชโฮลวีททูน่า + ไข่ต้ม 2 ฟอง (7-Eleven)',
-    source: 'ร้านสะดวกซื้อ 7-Eleven',
+    name: 'แซนด์วิชโฮลวีททูน่า 7-Eleven',
+    source: '7-Eleven',
     sourceKey: 'convenience',
-    price: 49,
-    calories: 390,
-    protein: 26,
-    carbs: 36,
-    fat: 14,
-    fillingScore: 4,
+    price: 29,
+    calories: 210,
+    protein: 12,
+    carbs: 26,
+    fat: 6,
+    fillingScore: 3,
     isHealthy: true,
     tag: 'มื้อเช้าเร่งด่วน',
     image: 'https://images.unsplash.com/photo-1528735602780-2552fd46c7af?auto=format&fit=crop&w=400&q=80'
   },
   {
     id: 'b-8',
-    name: 'นมถั่วเหลืองโปรตีนสูง + กล้วยหอม 1 ลูก (7-Eleven)',
-    source: 'ร้านสะดวกซื้อ 7-Eleven',
+    name: 'ข้าวสวย 7-Eleven + น้ำพริกปลาทู',
+    source: '7-Eleven',
     sourceKey: 'convenience',
-    price: 38,
-    calories: 270,
-    protein: 28,
-    carbs: 32,
-    fat: 4,
-    fillingScore: 3,
+    price: 35,
+    calories: 310,
+    protein: 11,
+    carbs: 55,
+    fat: 5,
+    fillingScore: 4,
     isHealthy: true,
-    tag: 'รองท้องก่อนออกกำลังกาย',
-    image: 'https://images.unsplash.com/photo-1550583724-b2692b85b150?auto=format&fit=crop&w=400&q=80'
+    tag: 'อิ่มเบาๆ 35 บาท',
+    image: 'https://images.unsplash.com/photo-1512058564366-18510be2db19?auto=format&fit=crop&w=400&q=80'
   },
   {
     id: 'b-9',
-    name: 'ข้าวกล่องกะเพราหมู + น้ำเปล่า 600ml (7-Eleven)',
-    source: 'ร้านสะดวกซื้อ 7-Eleven',
+    name: 'นมถั่วเหลืองสูตรน้ำตาลน้อย (ขวดใหญ่)',
+    source: '7-Eleven',
     sourceKey: 'convenience',
-    price: 47,
-    calories: 510,
-    protein: 19,
-    carbs: 68,
-    fat: 17,
-    fillingScore: 4,
-    isHealthy: false,
-    tag: 'สะดวก 24 ชม.',
-    image: 'https://images.unsplash.com/photo-1562565652-a0d8f0c59eb4?auto=format&fit=crop&w=400&q=80'
+    price: 15,
+    calories: 110,
+    protein: 9,
+    carbs: 8,
+    fat: 4,
+    fillingScore: 2,
+    isHealthy: true,
+    tag: 'จับคู่เพิ่มโปรตีน',
+    image: 'https://images.unsplash.com/photo-1550583724-b2692b85b150?auto=format&fit=crop&w=400&q=80'
   },
   {
     id: 'b-10',
-    name: 'ข้าวอกไก่ผัดผักรวมทำเอง (เฉลี่ยต่อมื้อ)',
+    name: 'ทำกินเอง: ข้าวอกไก่ผัดพริกไทยดำ + ไข่ต้ม',
     source: 'ทำกินเองประหยัดงบ',
     sourceKey: 'homemade',
     price: 35,
-    calories: 410,
-    protein: 35,
+    calories: 440,
+    protein: 36,
     carbs: 48,
     fat: 8,
     fillingScore: 5,
@@ -586,9 +632,8 @@ const WEEKLY_CALORIE_HISTORY = [
   { day: 'ศ.', intake: 2250, burned: 300 },
   { day: 'ส.', intake: 1890, burned: 420 }
 ];
-
 // ============================================================================
-// ONBOARDING SCREEN (หน้ากรอกข้อมูลเริ่มต้นก่อนเข้าใช้งานหน้าเว็บหลัก)
+// ONBOARDING SCREEN
 // ============================================================================
 
 function OnboardingScreen({ profile, onCompleteOnboarding }) {
@@ -604,7 +649,6 @@ function OnboardingScreen({ profile, onCompleteOnboarding }) {
     goal: profile.goal || 'maintain'
   });
 
-  // คำนวณ BMI และ TDEE แบบสดๆ ให้เห็นในหน้าฟอร์มทันที
   const livePreview = useMemo(() => {
     const w = Math.max(20, Number(formData.weight) || 60);
     const h = Math.max(100, Number(formData.height) || 170);
@@ -643,7 +687,6 @@ function OnboardingScreen({ profile, onCompleteOnboarding }) {
   return (
     <div className="min-h-screen bg-gradient-to-br from-[#FAF8F5] via-[#F2F7F4] to-[#E8F3EC] flex items-center justify-center p-4 py-8">
       <div className="max-w-2xl w-full bg-white rounded-3xl shadow-xl border border-emerald-900/10 overflow-hidden">
-        {/* Top Banner */}
         <div className="bg-gradient-to-r from-[#1B4332] to-[#2D6A4F] text-white p-6 sm:p-8">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 text-xs font-medium text-[#D8F3DC] mb-3">
             <UserCheck className="w-3.5 h-3.5 text-[#F77F00]" />
@@ -655,7 +698,6 @@ function OnboardingScreen({ profile, onCompleteOnboarding }) {
           </p>
         </div>
 
-        {/* Form Body */}
         <form onSubmit={handleSubmit} className="p-6 sm:p-8 space-y-5">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs sm:text-sm">
             <div>
@@ -762,7 +804,6 @@ function OnboardingScreen({ profile, onCompleteOnboarding }) {
             </div>
           </div>
 
-          {/* Goal Pills */}
           <div className="space-y-1.5 text-xs sm:text-sm">
             <label className="font-semibold text-slate-700 block">เป้าหมายหลักของคุณ</label>
             <div className="grid grid-cols-3 gap-2.5">
@@ -787,7 +828,6 @@ function OnboardingScreen({ profile, onCompleteOnboarding }) {
             </div>
           </div>
 
-          {/* Live Calculated Preview */}
           <div className="p-4 rounded-2xl bg-[#F4F1EA] flex flex-wrap items-center justify-between gap-3 text-xs sm:text-sm">
             <div>
               <span className="text-slate-500">BMI เบื้องต้น: </span>
@@ -817,9 +857,17 @@ function OnboardingScreen({ profile, onCompleteOnboarding }) {
 // MAIN APPLICATION COMPONENT
 // ============================================================================
 
-export default function App() {
+function EatAroundSwuApp() {
   const [activeTab, setActiveTab] = useState('home');
   const [toast, setToast] = useState(null);
+  const [isSyncingPosts, setIsSyncingPosts] = useState(false);
+
+  const showToast = useCallback((message, type = 'success') => {
+    setToast({ message, type });
+    setTimeout(() => {
+      setToast(null);
+    }, 3200);
+  }, []);
 
   const [profile, setProfile] = useState(() => {
     try {
@@ -830,7 +878,6 @@ export default function App() {
     }
   });
 
-  // ตรวจสอบว่าเคยกรอกข้อมูลเริ่มต้นหรือยัง (ถ้ายังไม่เคยจะเปิดหน้า Onboarding ก่อน)
   const [hasCompletedOnboarding, setHasCompletedOnboarding] = useState(() => {
     try {
       return localStorage.getItem('swu_onboarded') === 'true';
@@ -893,6 +940,84 @@ export default function App() {
     }
   });
 
+  // ดึงโพสต์และคอมเมนต์ส่วนกลางจาก Supabase + สมัคร Realtime อัปเดตข้ามเครื่องอัตโนมัติ
+  const fetchSharedPosts = useCallback(async (showFeedback = false) => {
+    if (!supabase) return;
+    setIsSyncingPosts(true);
+    try {
+      const { data, error } = await supabase
+        .from('community_posts')
+        .select('id, payload, created_at')
+        .order('created_at', { ascending: false });
+
+      if (error) throw error;
+
+      if (Array.isArray(data) && data.length > 0) {
+        const mapped = data
+          .map((row) => ({
+            ...row.payload,
+            id: row.payload?.id || row.id
+          }))
+          .filter((p) => p && p.title);
+        if (mapped.length > 0) {
+          setCommunityPosts(mapped);
+        }
+      } else {
+        // Seed โพสต์เริ่มต้นขึ้นตารางส่วนกลางครั้งแรก หากตารางยังว่าง
+        const seedRows = INITIAL_COMMUNITY_POSTS.map((p) => ({
+          id: p.id,
+          payload: p
+        }));
+        await supabase.from('community_posts').upsert(seedRows, { onConflict: 'id' });
+      }
+
+      if (showFeedback) {
+        showToast('ซิงก์โพสต์และคอมเมนต์จากฐานข้อมูลกลางเรียบร้อย!');
+      }
+    } catch (err) {
+      console.error('Supabase fetch error:', err);
+      if (showFeedback) {
+        showToast('ไม่สามารถซิงก์กับ Supabase ได้ กรุณาตรวจสอบค่า URL/Key หรือ Policy', 'info');
+      }
+    } finally {
+      setIsSyncingPosts(false);
+    }
+  }, [showToast]);
+
+  const upsertPostToSupabase = useCallback(async (postObj) => {
+    if (!supabase || !postObj?.id) return;
+    try {
+      const { error } = await supabase
+        .from('community_posts')
+        .upsert({ id: postObj.id, payload: postObj }, { onConflict: 'id' });
+      if (error) {
+        console.error('Supabase upsert error:', error);
+      }
+    } catch (err) {
+      console.error('Supabase upsert exception:', err);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!supabase) return;
+    fetchSharedPosts(false);
+
+    const channel = supabase
+      .channel('public:community_posts')
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'community_posts' },
+        () => {
+          fetchSharedPosts(false);
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [fetchSharedPosts]);
+
   useEffect(() => {
     try {
       localStorage.setItem('swu_restaurants', JSON.stringify(restaurants));
@@ -930,13 +1055,6 @@ export default function App() {
   const [budgetSourceFilter, setBudgetSourceFilter] = useState('all');
   const [budgetSortBy, setBudgetSortBy] = useState('lowest');
   const [customTray, setCustomTray] = useState([BUDGET_ITEMS[4]]);
-
-  const showToast = (message, type = 'success') => {
-    setToast({ message, type });
-    setTimeout(() => {
-      setToast(null);
-    }, 3200);
-  };
 
   const handleCompleteOnboarding = (newProfileData) => {
     setProfile(newProfileData);
@@ -1124,9 +1242,10 @@ export default function App() {
         comments: []
       };
       setCommunityPosts((prev) => [syncedPost, ...prev]);
+      upsertPostToSupabase(syncedPost);
     }
 
-    showToast('ส่งรีวิวสำเร็จ! รีวิวถูกแชร์ไปยังหน้าคอมมูนิตี้ด้วย');
+    showToast('ส่งรีวิวสำเร็จ! รีวิวถูกแชร์ไปยังคอมมูนิตี้ส่วนกลางด้วย');
   };
 
   const handleResetDemoData = () => {
@@ -1141,7 +1260,6 @@ export default function App() {
     showToast('รีเซ็ตข้อมูลและเปิดหน้ากรอกข้อมูลเริ่มต้นใหม่แล้ว!');
   };
 
-  // แสดงหน้ากรอกข้อมูลก่อนเข้าหน้าเว็บหลัก หากยังไม่เสร็จ Onboarding
   if (!hasCompletedOnboarding) {
     return <OnboardingScreen profile={profile} onCompleteOnboarding={handleCompleteOnboarding} />;
   }
@@ -1321,6 +1439,7 @@ export default function App() {
                 comments: []
               };
               setCommunityPosts((prev) => [newPost, ...prev]);
+              upsertPostToSupabase(newPost);
               showToast('แชร์เซตอาหารประหยัดงบลงคอมมูนิตี้เรียบร้อย!');
               setActiveTab('community');
             }}
@@ -1357,6 +1476,10 @@ export default function App() {
             setPosts={setCommunityPosts}
             profile={profile}
             showToast={showToast}
+            onUpsertPost={upsertPostToSupabase}
+            onRefreshPosts={() => fetchSharedPosts(true)}
+            isSyncingPosts={isSyncingPosts}
+            isSupabaseConnected={Boolean(supabase)}
           />
         )}
 
@@ -1436,6 +1559,13 @@ export default function App() {
   );
 }
 
+export default function App() {
+  return (
+    <ErrorBoundary>
+      <EatAroundSwuApp />
+    </ErrorBoundary>
+  );
+}
 // ============================================================================
 // 1. HOME PAGE
 // ============================================================================
@@ -1749,7 +1879,7 @@ function HomePage({
                     <Heart className="w-3.5 h-3.5 fill-rose-500" /> {post.likes}
                   </span>
                   <span className="flex items-center gap-1">
-                    <MessageCircle className="w-3.5 h-3.5" /> {post.comments.length}
+                    <MessageCircle className="w-3.5 h-3.5" /> {post.comments?.length || 0}
                   </span>
                 </div>
               </div>
@@ -2297,7 +2427,6 @@ function RestaurantDetailModal({
     </div>
   );
 }
-
 // ============================================================================
 // 3. BUDGET PLANNER PAGE
 // ============================================================================
@@ -3445,57 +3574,112 @@ function FitnessPage({ workouts, setWorkouts, todayStats, onNavigate, showToast 
     </div>
   );
 }
-
 // ============================================================================
-// 6. COMMUNITY PAGE
+// 6. COMMUNITY PAGE (โพสต์ กดถูกใจ และคอมเมนต์ผ่านฐานข้อมูลกลาง Supabase)
 // ============================================================================
 
-function CommunityPage({ posts, setPosts, profile, showToast }) {
-  const COMMUNITY_CATEGORIES = [
-    'ทั้งหมด',
-    'งบไม่เกิน 50 บาท',
-    'งบไม่เกิน 100 บาท',
-    'ร้านเด็ดรอบ มศว',
-    'อาหารคลีน & สุขภาพ',
-    'เมนูโปรตีนสูง',
-    'เมนูโปรดเด็ก มศว'
-  ];
-
-  const PRESET_PHOTOS = [
-    { label: 'อาหารตามสั่ง', url: 'https://images.unsplash.com/photo-1562565652-a0d8f0c59eb4?auto=format&fit=crop&w=800&q=80' },
-    { label: 'สลัด/คลีน', url: 'https://images.unsplash.com/photo-1512621776951-a57141f2eefd?auto=format&fit=crop&w=800&q=80' },
-    { label: 'ก๋วยเตี๋ยว', url: 'https://images.unsplash.com/photo-1555126634-323283e090fa?auto=format&fit=crop&w=800&q=80' },
-    { label: 'เซเว่น/แซนด์วิช', url: 'https://images.unsplash.com/photo-1528735602780-2552fd46c7af?auto=format&fit=crop&w=800&q=80' },
-    { label: 'ทำกินเอง', url: 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&w=800&q=80' }
-  ];
-
+function CommunityPage({
+  posts,
+  setPosts,
+  profile,
+  showToast,
+  onUpsertPost,
+  onRefreshPosts,
+  isSyncingPosts,
+  isSupabaseConnected
+}) {
   const [selectedCategory, setSelectedCategory] = useState('ทั้งหมด');
-  const [showCreateModal, setShowCreateModal] = useState(false);
+  const [showNewPostModal, setShowNewPostModal] = useState(false);
   const [commentInputs, setCommentInputs] = useState({});
 
   const [newPost, setNewPost] = useState({
-    title: '',
     category: 'งบไม่เกิน 50 บาท',
+    title: '',
     restaurantName: '',
-    price: 50,
+    price: '',
     rating: 5,
-    image: PRESET_PHOTOS[0].url,
-    content: ''
+    content: '',
+    image: 'https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&w=800&q=80'
   });
+
+  const postCategories = [
+    'ทั้งหมด',
+    'งบไม่เกิน 50 บาท',
+    'งบไม่เกิน 100 บาท',
+    'เมนูโปรตีนสูง',
+    'ร้านเด็ดรอบ มศว',
+    'แชร์สูตรประหยัดงบ'
+  ];
+
+  const handleToggleLike = (postId) => {
+    setPosts((prev) =>
+      prev.map((p) => {
+        if (p.id !== postId) return p;
+        const nextLiked = !p.liked;
+        const updatedPost = {
+          ...p,
+          liked: nextLiked,
+          likes: nextLiked ? p.likes + 1 : Math.max(0, p.likes - 1)
+        };
+        onUpsertPost(updatedPost);
+        return updatedPost;
+      })
+    );
+  };
+
+  const handleToggleSavePost = (postId) => {
+    setPosts((prev) =>
+      prev.map((p) => {
+        if (p.id !== postId) return p;
+        const updatedPost = { ...p, saved: !p.saved };
+        onUpsertPost(updatedPost);
+        return updatedPost;
+      })
+    );
+  };
+
+  const handleAddComment = (postId, e) => {
+    e.preventDefault();
+    const text = (commentInputs[postId] || '').trim();
+    if (!text) return;
+
+    const newComment = {
+      id: `c-${Date.now()}`,
+      user: `${profile.name || 'นิสิต มศว'} (${profile.faculty.split(' ')[0]})`,
+      text,
+      time: 'เมื่อสักครู่'
+    };
+
+    setPosts((prev) =>
+      prev.map((p) => {
+        if (p.id !== postId) return p;
+        const updatedPost = {
+          ...p,
+          comments: [...(p.comments || []), newComment]
+        };
+        onUpsertPost(updatedPost);
+        return updatedPost;
+      })
+    );
+
+    setCommentInputs((prev) => ({ ...prev, [postId]: '' }));
+    showToast('เพิ่มความคิดเห็นลงฐานข้อมูลกลางเรียบร้อย!');
+  };
 
   const handleCreatePost = (e) => {
     e.preventDefault();
     if (!newPost.title.trim() || !newPost.content.trim()) return;
+
     const created = {
       id: `post-${Date.now()}`,
       author: `${profile.name || 'นิสิต มศว'} (${profile.faculty})`,
       avatarColor: 'bg-[#1B4332]',
       category: newPost.category,
       title: newPost.title.trim(),
-      restaurantName: newPost.restaurantName.trim() || 'เมนูแนะนำโดยนิสิต มศว',
-      price: Number(newPost.price) || 0,
+      restaurantName: newPost.restaurantName.trim() || 'รอบ มศว ประสานมิตร',
+      price: Number(newPost.price) || 50,
       rating: Number(newPost.rating) || 5,
-      image: newPost.image || PRESET_PHOTOS[0].url,
+      image: newPost.image,
       content: newPost.content.trim(),
       likes: 1,
       liked: true,
@@ -3503,53 +3687,20 @@ function CommunityPage({ posts, setPosts, profile, showToast }) {
       timestamp: 'เมื่อสักครู่',
       comments: []
     };
+
     setPosts((prev) => [created, ...prev]);
+    onUpsertPost(created);
     setNewPost({
-      title: '',
       category: 'งบไม่เกิน 50 บาท',
+      title: '',
       restaurantName: '',
-      price: 50,
+      price: '',
       rating: 5,
-      image: PRESET_PHOTOS[0].url,
-      content: ''
+      content: '',
+      image: 'https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&w=800&q=80'
     });
-    setShowCreateModal(false);
-    showToast('โพสต์รีวิวของคุณขึ้นฟีดคอมมูนิตี้แล้ว!');
-  };
-
-  const handleToggleLike = (postId) => {
-    setPosts((prev) =>
-      prev.map((p) =>
-        p.id === postId
-          ? { ...p, liked: !p.liked, likes: p.liked ? p.likes - 1 : p.likes + 1 }
-          : p
-      )
-    );
-  };
-
-  const handleAddComment = (postId) => {
-    const text = commentInputs[postId];
-    if (!text || !text.trim()) return;
-    setPosts((prev) =>
-      prev.map((p) =>
-        p.id === postId
-          ? {
-              ...p,
-              comments: [
-                ...p.comments,
-                {
-                  id: `c-${Date.now()}`,
-                  user: profile.name || 'นิสิต มศว',
-                  text: text.trim(),
-                  time: 'เมื่อสักครู่'
-                }
-              ]
-            }
-          : p
-      )
-    );
-    setCommentInputs((prev) => ({ ...prev, [postId]: '' }));
-    showToast('เพิ่มความคิดเห็นแล้ว');
+    setShowNewPostModal(false);
+    showToast('เผยแพร่โพสต์สู่คอมมูนิตี้ส่วนกลางเรียบร้อยแล้ว!');
   };
 
   const filteredPosts = useMemo(() => {
@@ -3561,21 +3712,45 @@ function CommunityPage({ posts, setPosts, profile, showToast }) {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-[#1B4332]">คอมมูนิตี้เด็ก มศว ชวนกิน</h1>
-          <p className="text-xs sm:text-sm text-slate-500">
-            พื้นที่แลกเปลี่ยนรีวิวร้านเด็ดรอบประสานมิตร แชร์สูตรทำอาหารเด็กหอ และเมนูประหยัดงบ
-          </p>
+          <h1 className="text-2xl font-bold text-[#1B4332]">คอมมูนิตี้ชาว มศว แชร์ของอร่อย & ประหยัดงบ</h1>
+          <div className="flex flex-wrap items-center gap-2 mt-1">
+            <p className="text-xs sm:text-sm text-slate-500">
+              แลกเปลี่ยนพิกัดร้านคุ้มงบ สูตรกินประหยัด และรีวิวจากเพื่อนนิสิต
+            </p>
+            <span
+              className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full ${
+                isSupabaseConnected
+                  ? 'bg-emerald-100 text-emerald-800'
+                  : 'bg-amber-100 text-amber-800'
+              }`}
+            >
+              {isSupabaseConnected ? '● เชื่อมต่อ Supabase (เห็นร่วมกันทุกเครื่อง)' : '○ โหมดออฟไลน์ / ยังไม่ใส่ค่า Supabase'}
+            </span>
+          </div>
         </div>
-        <button
-          onClick={() => setShowCreateModal(true)}
-          className="px-5 py-3 rounded-2xl bg-[#F77F00] hover:bg-[#e07200] text-white text-sm font-semibold shadow-md flex items-center gap-2 self-start"
-        >
-          <Plus className="w-4 h-4" /> เขียนรีวิว / แชร์เมนู
-        </button>
+
+        <div className="flex items-center gap-2 self-start">
+          <button
+            type="button"
+            onClick={onRefreshPosts}
+            disabled={isSyncingPosts}
+            className="px-3.5 py-3 rounded-2xl bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 text-xs font-semibold flex items-center gap-1.5 transition"
+          >
+            <RefreshCw className={`w-4 h-4 ${isSyncingPosts ? 'animate-spin text-[#1B4332]' : ''}`} />
+            <span>{isSyncingPosts ? 'กำลังซิงก์...' : 'รีเฟรชโพสต์'}</span>
+          </button>
+
+          <button
+            onClick={() => setShowNewPostModal(true)}
+            className="px-5 py-3 rounded-2xl bg-[#F77F00] hover:bg-[#e07200] text-white text-sm font-semibold shadow-md flex items-center gap-2 transition"
+          >
+            <Edit3 className="w-4 h-4" /> เขียนรีวิว / แชร์เมนู
+          </button>
+        </div>
       </div>
 
       <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
-        {COMMUNITY_CATEGORIES.map((cat) => (
+        {postCategories.map((cat) => (
           <button
             key={cat}
             onClick={() => setSelectedCategory(cat)}
@@ -3590,157 +3765,149 @@ function CommunityPage({ posts, setPosts, profile, showToast }) {
         ))}
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 items-start">
         {filteredPosts.map((post) => (
           <article
             key={post.id}
-            className="bg-white rounded-3xl overflow-hidden border border-slate-100 shadow-xs flex flex-col justify-between"
+            className="bg-white rounded-3xl overflow-hidden border border-slate-100 shadow-xs hover:shadow-md transition flex flex-col"
           >
-            <div>
-              <div className="p-4 flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <div
-                    className={`w-10 h-10 rounded-full ${post.avatarColor} text-white font-bold text-sm flex items-center justify-center`}
-                  >
-                    {post.author.charAt(0)}
-                  </div>
-                  <div>
-                    <p className="font-bold text-xs sm:text-sm text-slate-800">{post.author}</p>
-                    <p className="text-[11px] text-slate-400">{post.timestamp}</p>
-                  </div>
+            <div className="p-4 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div
+                  className={`w-9 h-9 rounded-full ${
+                    post.avatarColor || 'bg-[#1B4332]'
+                  } text-white font-bold text-xs flex items-center justify-center shrink-0`}
+                >
+                  {post.author.slice(0, 2)}
                 </div>
-                <span className="px-3 py-1 rounded-full bg-[#D8F3DC] text-[#1B4332] text-[11px] font-semibold">
-                  {post.category}
-                </span>
-              </div>
-
-              <div className="relative h-56 bg-slate-100">
-                <img src={post.image} alt={post.title} className="w-full h-full object-cover" />
-                <div className="absolute bottom-3 left-3 right-3 flex items-center justify-between">
-                  <span className="px-3 py-1 rounded-xl bg-black/65 backdrop-blur-xs text-white text-xs font-medium">
-                    📍 {post.restaurantName}
-                  </span>
-                  <span className="px-3 py-1 rounded-xl bg-[#F77F00] text-white text-xs font-bold shadow">
-                    ~{post.price} ฿ • ★ {post.rating}
-                  </span>
+                <div className="min-w-0">
+                  <p className="text-xs font-bold text-slate-800 truncate">{post.author}</p>
+                  <p className="text-[10px] text-slate-400">{post.timestamp}</p>
                 </div>
               </div>
-
-              <div className="p-4 sm:p-5 space-y-2">
-                <h3 className="font-bold text-base text-slate-900">{post.title}</h3>
-                <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">{post.content}</p>
-              </div>
+              <span className="text-[10px] font-semibold px-2.5 py-1 rounded-full bg-[#D8F3DC] text-[#1B4332] shrink-0">
+                {post.category}
+              </span>
             </div>
 
-            <div className="px-4 sm:px-5 pb-4 pt-2 border-t border-slate-100 space-y-3">
+            {post.image && (
+              <img src={post.image} alt={post.title} className="w-full h-48 object-cover" />
+            )}
+
+            <div className="p-4 space-y-2.5 flex-1">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-medium text-[#2D6A4F] truncate">📍 {post.restaurantName}</span>
+                <span className="font-bold text-[#F77F00] shrink-0 ml-2">~{post.price} บาท</span>
+              </div>
+
+              <h3 className="font-bold text-base text-slate-900 leading-snug">{post.title}</h3>
+              <p className="text-xs text-slate-600 leading-relaxed">{post.content}</p>
+            </div>
+
+            <div className="px-4 py-2.5 border-t border-slate-100 flex items-center justify-between text-xs">
               <div className="flex items-center gap-4">
                 <button
                   onClick={() => handleToggleLike(post.id)}
-                  className={`flex items-center gap-1.5 text-xs font-semibold transition ${
-                    post.liked ? 'text-rose-500' : 'text-slate-500 hover:text-rose-500'
+                  className={`flex items-center gap-1.5 font-semibold transition ${
+                    post.liked ? 'text-rose-600' : 'text-slate-500 hover:text-rose-500'
                   }`}
                 >
-                  <Heart className={`w-4 h-4 ${post.liked ? 'fill-rose-500' : ''}`} />
-                  <span>ถูกใจ ({post.likes})</span>
+                  <Heart className={`w-4 h-4 ${post.liked ? 'fill-rose-600' : ''}`} />
+                  <span>{post.likes}</span>
                 </button>
-                <span className="flex items-center gap-1.5 text-xs font-medium text-slate-500">
+                <span className="flex items-center gap-1.5 text-slate-500 font-medium">
                   <MessageCircle className="w-4 h-4" />
-                  <span>ความคิดเห็น ({post.comments.length})</span>
+                  <span>{post.comments?.length || 0} ความคิดเห็น</span>
                 </span>
               </div>
 
-              {post.comments.length > 0 && (
-                <div className="space-y-1.5 bg-[#FAF8F5] p-3 rounded-2xl max-h-32 overflow-y-auto">
+              <button
+                onClick={() => handleToggleSavePost(post.id)}
+                className={`p-1.5 rounded-lg transition ${
+                  post.saved ? 'text-[#F77F00] bg-orange-50' : 'text-slate-400 hover:bg-slate-100'
+                }`}
+              >
+                <Bookmark className={`w-4 h-4 ${post.saved ? 'fill-[#F77F00]' : ''}`} />
+              </button>
+            </div>
+
+            <div className="px-4 pb-4 pt-2 bg-[#FAF8F5]/70 space-y-2.5 border-t border-slate-100">
+              {post.comments && post.comments.length > 0 && (
+                <div className="space-y-1.5 max-h-32 overflow-y-auto pr-1">
                   {post.comments.map((c) => (
-                    <div key={c.id} className="text-xs">
-                      <span className="font-bold text-[#1B4332]">{c.user}: </span>
-                      <span className="text-slate-700">{c.text}</span>
-                      <span className="text-[10px] text-slate-400 ml-1.5">({c.time})</span>
+                    <div key={c.id} className="bg-white p-2 rounded-xl text-[11px] border border-slate-100">
+                      <span className="font-bold text-slate-800">{c.user}: </span>
+                      <span className="text-slate-600">{c.text}</span>
                     </div>
                   ))}
                 </div>
               )}
 
-              <div className="flex gap-2">
+              <form onSubmit={(e) => handleAddComment(post.id, e)} className="flex gap-1.5">
                 <input
                   type="text"
                   value={commentInputs[post.id] || ''}
                   onChange={(e) =>
                     setCommentInputs((prev) => ({ ...prev, [post.id]: e.target.value }))
                   }
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') handleAddComment(post.id);
-                  }}
                   placeholder="แสดงความคิดเห็น..."
-                  className="flex-1 px-3 py-2 rounded-xl bg-[#FAF8F5] border border-slate-200 text-xs focus:outline-none focus:border-[#1B4332]"
+                  className="flex-1 px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-xs focus:outline-none focus:border-[#1B4332]"
                 />
                 <button
-                  onClick={() => handleAddComment(post.id)}
-                  className="px-3.5 py-2 rounded-xl bg-[#1B4332] text-white text-xs font-semibold hover:bg-[#2D6A4F] transition"
+                  type="submit"
+                  className="px-3 py-1.5 rounded-xl bg-[#1B4332] text-white text-xs font-semibold hover:bg-[#2D6A4F] transition"
                 >
                   ส่ง
                 </button>
-              </div>
+              </form>
             </div>
           </article>
         ))}
       </div>
 
-      {showCreateModal && (
+      {showNewPostModal && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white rounded-3xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-6 space-y-4 shadow-2xl">
             <div className="flex items-center justify-between">
-              <h3 className="font-bold text-lg text-[#1B4332]">แชร์รีวิวร้านเด็ด / เมนูประหยัด</h3>
-              <button
-                onClick={() => setShowCreateModal(false)}
-                className="p-1.5 rounded-full hover:bg-slate-100"
-              >
+              <h3 className="font-bold text-lg text-[#1B4332]">สร้างโพสต์รีวิว / แชร์เมนูประหยัดงบ</h3>
+              <button onClick={() => setShowNewPostModal(false)} className="p-1.5 rounded-full hover:bg-slate-100">
                 <X className="w-5 h-5" />
               </button>
             </div>
 
             <form onSubmit={handleCreatePost} className="space-y-3 text-xs">
               <div>
-                <label className="text-slate-600 font-semibold block mb-1">หัวข้อโพสต์ *</label>
+                <label className="text-slate-600 font-medium block mb-1">หมวดหมู่โพสต์</label>
+                <select
+                  value={newPost.category}
+                  onChange={(e) => setNewPost({ ...newPost, category: e.target.value })}
+                  className="w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-[#FAF8F5]"
+                >
+                  {postCategories
+                    .filter((c) => c !== 'ทั้งหมด')
+                    .map((c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
+                    ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="text-slate-600 font-medium block mb-1">หัวข้อโพสต์ *</label>
                 <input
                   type="text"
                   required
                   value={newPost.title}
                   onChange={(e) => setNewPost({ ...newPost, title: e.target.value })}
-                  placeholder="เช่น ชี้เป้าข้าวหมูทอด 45 บาท ซอยสุขุมวิท 23!"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200"
+                  placeholder="เช่น ข้าวราดแกง 40 บาท หน้าตึกนวัตกรรม อิ่มมาก!"
+                  className="w-full px-3 py-2.5 rounded-xl border border-slate-200"
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="text-slate-600 font-semibold block mb-1">หมวดหมู่</label>
-                  <select
-                    value={newPost.category}
-                    onChange={(e) => setNewPost({ ...newPost, category: e.target.value })}
-                    className="w-full px-3 py-2.5 rounded-xl border border-slate-200"
-                  >
-                    {COMMUNITY_CATEGORIES.filter((c) => c !== 'ทั้งหมด').map((c) => (
-                      <option key={c} value={c}>
-                        {c}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="text-slate-600 font-semibold block mb-1">ราคาโดยประมาณ (บาท)</label>
-                  <input
-                    type="number"
-                    value={newPost.price}
-                    onChange={(e) => setNewPost({ ...newPost, price: e.target.value })}
-                    className="w-full px-3 py-2.5 rounded-xl border border-slate-200"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="text-slate-600 font-semibold block mb-1">ชื่อร้าน / แหล่งซื้อ</label>
+                  <label className="text-slate-600 font-medium block mb-1">ชื่อร้าน / สถานที่</label>
                   <input
                     type="text"
                     value={newPost.restaurantName}
@@ -3750,55 +3917,67 @@ function CommunityPage({ posts, setPosts, profile, showToast }) {
                   />
                 </div>
                 <div>
-                  <label className="text-slate-600 font-semibold block mb-1">คะแนนความอร่อย (1-5)</label>
-                  <select
-                    value={newPost.rating}
-                    onChange={(e) => setNewPost({ ...newPost, rating: e.target.value })}
+                  <label className="text-slate-600 font-medium block mb-1">ราคาโดยประมาณ (บาท)</label>
+                  <input
+                    type="number"
+                    value={newPost.price}
+                    onChange={(e) => setNewPost({ ...newPost, price: e.target.value })}
+                    placeholder="45"
                     className="w-full px-3 py-2.5 rounded-xl border border-slate-200"
-                  >
-                    <option value="5">5 ดาว - อร่อยคุ้มมาก</option>
-                    <option value="4.5">4.5 ดาว - ดีมาก</option>
-                    <option value="4">4 ดาว - อร่อย</option>
-                    <option value="3">3 ดาว - พอใช้ได้</option>
-                  </select>
+                  />
                 </div>
               </div>
 
               <div>
-                <label className="text-slate-600 font-semibold block mb-1">เลือกรูปภาพประกอบ</label>
-                <div className="flex gap-2 overflow-x-auto pb-1">
-                  {PRESET_PHOTOS.map((p) => (
+                <label className="text-slate-600 font-medium block mb-1">เลือกรูปภาพประกอบ</label>
+                <div className="grid grid-cols-3 gap-2">
+                  {[
+                    {
+                      label: 'อาหารจานหลัก',
+                      url: 'https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&w=800&q=80'
+                    },
+                    {
+                      label: 'อาหารคลีน/สลัด',
+                      url: 'https://images.unsplash.com/photo-1512621776951-a57141f2eefd?auto=format&fit=crop&w=800&q=80'
+                    },
+                    {
+                      label: 'ก๋วยเตี๋ยว/เส้น',
+                      url: 'https://images.unsplash.com/photo-1555126634-323283e090fa?auto=format&fit=crop&w=800&q=80'
+                    }
+                  ].map((imgOpt) => (
                     <button
                       type="button"
-                      key={p.label}
-                      onClick={() => setNewPost({ ...newPost, image: p.url })}
-                      className={`shrink-0 rounded-xl overflow-hidden border-2 transition ${
-                        newPost.image === p.url ? 'border-[#F77F00]' : 'border-transparent opacity-70'
+                      key={imgOpt.label}
+                      onClick={() => setNewPost({ ...newPost, image: imgOpt.url })}
+                      className={`p-2 rounded-xl border text-[11px] font-medium transition ${
+                        newPost.image === imgOpt.url
+                          ? 'border-[#1B4332] bg-[#D8F3DC] text-[#1B4332]'
+                          : 'border-slate-200 text-slate-600'
                       }`}
                     >
-                      <img src={p.url} alt={p.label} className="w-16 h-12 object-cover" />
+                      {imgOpt.label}
                     </button>
                   ))}
                 </div>
               </div>
 
               <div>
-                <label className="text-slate-600 font-semibold block mb-1">รายละเอียดรีวิว / สูตรอาหาร *</label>
+                <label className="text-slate-600 font-medium block mb-1">รายละเอียดรีวิว / เคล็ดลับประหยัดงบ *</label>
                 <textarea
-                  rows="3"
+                  rows={3}
                   required
                   value={newPost.content}
                   onChange={(e) => setNewPost({ ...newPost, content: e.target.value })}
-                  placeholder="เล่าความประทับใจ รสชาติ ปริมาณ หรือวิธีทำ..."
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200"
+                  placeholder="เล่าความอร่อย ความคุ้มค่า หรือทริคการสั่งอาหารให้ประหยัดงบ..."
+                  className="w-full px-3 py-2.5 rounded-xl border border-slate-200"
                 />
               </div>
 
               <button
                 type="submit"
-                className="w-full py-3 rounded-xl bg-[#1B4332] text-white text-sm font-semibold hover:bg-[#2D6A4F] transition"
+                className="w-full py-3 rounded-xl bg-[#1B4332] hover:bg-[#2D6A4F] text-white text-sm font-semibold transition"
               >
-                โพสต์ลงคอมมูนิตี้
+                เผยแพร่โพสต์
               </button>
             </form>
           </div>
@@ -3830,51 +4009,63 @@ function ProfilePage({
   showToast
 }) {
   const [isEditing, setIsEditing] = useState(false);
-  const [editForm, setEditForm] = useState(profile);
-  const [newTag, setNewTag] = useState('');
+  const [draftProfile, setDraftProfile] = useState(profile);
+  const [profileTab, setProfileTab] = useState('restaurants');
 
-  const savedRestaurantsList = useMemo(
+  useEffect(() => {
+    setDraftProfile(profile);
+  }, [profile]);
+
+  const savedRestaurants = useMemo(
     () => restaurants.filter((r) => savedRestaurantIds.includes(r.id)),
     [restaurants, savedRestaurantIds]
   );
 
   const handleSaveProfile = (e) => {
     e.preventDefault();
-    setProfile(editForm);
+    setProfile({
+      ...draftProfile,
+      name: draftProfile.name.trim() || 'นิสิต มศว',
+      dailyBudget: Number(draftProfile.dailyBudget) || 150,
+      age: Number(draftProfile.age) || 20,
+      height: Number(draftProfile.height) || 170,
+      weight: Number(draftProfile.weight) || 65
+    });
     setIsEditing(false);
-    showToast('บันทึกข้อมูลโปรไฟล์เรียบร้อยแล้ว!');
+    showToast('บันทึกข้อมูลโปรไฟล์และงบประมาณเรียบร้อยแล้ว!');
   };
 
-  const addPreferenceTag = () => {
-    if (!newTag.trim()) return;
-    if (!editForm.preferences.includes(newTag.trim())) {
-      setEditForm({ ...editForm, preferences: [...editForm.preferences, newTag.trim()] });
-    }
-    setNewTag('');
+  const togglePrefTag = (tag) => {
+    setDraftProfile((prev) => {
+      const exists = prev.preferences.includes(tag);
+      return {
+        ...prev,
+        preferences: exists ? prev.preferences.filter((t) => t !== tag) : [...prev.preferences, tag]
+      };
+    });
   };
 
   return (
     <div className="space-y-6">
-      <div className="bg-white rounded-3xl p-6 border border-slate-100 shadow-xs">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
-          <div className="flex flex-col sm:flex-row sm:items-center gap-4">
-            <div className="w-20 h-20 rounded-3xl bg-gradient-to-br from-[#1B4332] to-[#52B788] text-white text-2xl font-bold flex items-center justify-center shadow-md shrink-0">
-              {(profile.name || 'S').charAt(0)}
+      <div className="bg-white rounded-3xl p-5 sm:p-6 border border-slate-100 shadow-xs">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="flex items-center gap-4">
+            <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-[#1B4332] to-[#52B788] text-white font-bold text-2xl flex items-center justify-center shadow-md shrink-0">
+              {(profile.name || 'มศ').slice(0, 2)}
             </div>
-            <div className="space-y-1">
+            <div>
               <div className="flex flex-wrap items-center gap-2">
-                <h1 className="text-xl sm:text-2xl font-bold text-slate-900">{profile.name || 'นิสิต มศว'}</h1>
-                <span className="px-3 py-0.5 rounded-full bg-[#D8F3DC] text-[#1B4332] text-xs font-semibold">
-                  นิสิต มศว ประสานมิตร
+                <h1 className="text-xl font-bold text-slate-900">{profile.name || 'นิสิต มศว'}</h1>
+                <span className="text-xs font-medium px-2.5 py-0.5 rounded-full bg-[#D8F3DC] text-[#1B4332]">
+                  {profile.faculty}
                 </span>
               </div>
-              <p className="text-xs sm:text-sm font-medium text-[#2D6A4F]">{profile.faculty}</p>
-              <p className="text-xs text-slate-500 max-w-xl">{profile.bio}</p>
-              <div className="flex flex-wrap gap-1.5 pt-2">
+              <p className="text-xs text-slate-500 mt-1">{profile.bio}</p>
+              <div className="flex flex-wrap gap-1.5 mt-2">
                 {profile.preferences.map((pref) => (
                   <span
                     key={pref}
-                    className="px-2.5 py-0.5 rounded-lg bg-[#FAF8F5] border border-slate-200 text-[11px] font-medium text-slate-600"
+                    className="text-[10px] font-semibold px-2.5 py-0.5 rounded-md bg-orange-50 text-[#F77F00] border border-orange-200/60"
                   >
                     #{pref}
                   </span>
@@ -3883,220 +4074,198 @@ function ProfilePage({
             </div>
           </div>
 
-          <div className="flex flex-wrap gap-2 self-start">
+          <div className="flex flex-wrap items-center gap-2 self-start md:self-center">
             <button
-              onClick={() => {
-                setEditForm(profile);
-                setIsEditing(!isEditing);
-              }}
-              className="px-4 py-2.5 rounded-xl bg-[#1B4332] text-white text-xs font-semibold hover:bg-[#2D6A4F] transition flex items-center gap-1.5"
+              onClick={() => setIsEditing(!isEditing)}
+              className="px-4 py-2.5 rounded-xl bg-[#1B4332] text-white text-xs font-semibold hover:bg-[#2D6A4F] transition"
             >
-              <Edit3 className="w-4 h-4" /> {isEditing ? 'ยกเลิกการแก้ไข' : 'แก้ไขโปรไฟล์'}
+              {isEditing ? 'ยกเลิกการแก้ไข' : 'แก้ไขโปรไฟล์ & งบประมาณ'}
             </button>
             <button
               onClick={onReopenOnboarding}
-              className="px-4 py-2.5 rounded-xl bg-[#FAF8F5] border border-slate-200 text-slate-700 text-xs font-semibold hover:bg-slate-100 transition flex items-center gap-1.5"
+              className="px-3.5 py-2.5 rounded-xl bg-emerald-50 text-[#1B4332] border border-emerald-200 text-xs font-semibold hover:bg-emerald-100 transition"
             >
-              <UserCheck className="w-4 h-4 text-[#2D6A4F]" /> เปิดหน้ากรอกข้อมูลเริ่มต้น
+              ตั้งค่าเริ่มต้นใหม่
             </button>
             <button
               onClick={onResetDemoData}
-              className="px-4 py-2.5 rounded-xl bg-slate-100 text-slate-600 text-xs font-semibold hover:bg-slate-200 transition flex items-center gap-1.5"
+              className="px-3.5 py-2.5 rounded-xl bg-slate-100 text-slate-600 text-xs font-medium hover:bg-rose-50 hover:text-rose-600 transition flex items-center gap-1.5"
             >
-              <RotateCcw className="w-4 h-4" /> รีเซ็ตข้อมูลตัวอย่าง
+              <RotateCcw className="w-3.5 h-3.5" /> รีเซ็ตข้อมูลตัวอย่าง
             </button>
           </div>
         </div>
 
         {isEditing && (
-          <form
-            onSubmit={handleSaveProfile}
-            className="mt-6 pt-6 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs"
-          >
-            <div>
-              <label className="text-slate-600 font-semibold block mb-1">ชื่อ-นามสกุล (ชื่อเล่น)</label>
-              <input
-                type="text"
-                value={editForm.name}
-                onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200"
-              />
-            </div>
-            <div>
-              <label className="text-slate-600 font-semibold block mb-1">คณะ / สาขา</label>
-              <input
-                type="text"
-                value={editForm.faculty}
-                onChange={(e) => setEditForm({ ...editForm, faculty: e.target.value })}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200"
-              />
-            </div>
-            <div>
-              <label className="text-slate-600 font-semibold block mb-1">งบประมาณอาหารต่อวัน (บาท)</label>
-              <input
-                type="number"
-                value={editForm.dailyBudget}
-                onChange={(e) => setEditForm({ ...editForm, dailyBudget: Number(e.target.value) })}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 font-bold text-[#F77F00]"
-              />
-            </div>
-            <div>
-              <label className="text-slate-600 font-semibold block mb-1">เพิ่มความชอบด้านอาหาร</label>
-              <div className="flex gap-2">
+          <form onSubmit={handleSaveProfile} className="mt-6 pt-6 border-t border-slate-100 space-y-4 text-xs">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+              <div>
+                <label className="text-slate-600 font-medium block mb-1">ชื่อที่แสดง</label>
                 <input
                   type="text"
-                  value={newTag}
-                  onChange={(e) => setNewTag(e.target.value)}
-                  placeholder="เช่น ไม่กินเผ็ด, เน้นผัก"
-                  className="flex-1 px-3 py-2 rounded-xl border border-slate-200"
+                  value={draftProfile.name}
+                  onChange={(e) => setDraftProfile({ ...draftProfile, name: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200"
                 />
-                <button
-                  type="button"
-                  onClick={addPreferenceTag}
-                  className="px-3 py-2 rounded-xl bg-[#D8F3DC] text-[#1B4332] font-semibold"
+              </div>
+              <div>
+                <label className="text-slate-600 font-medium block mb-1">คณะ / หน่วยงาน</label>
+                <input
+                  type="text"
+                  value={draftProfile.faculty}
+                  onChange={(e) => setDraftProfile({ ...draftProfile, faculty: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200"
+                />
+              </div>
+              <div>
+                <label className="text-slate-600 font-medium block mb-1">งบค่าอาหารต่อวัน (บาท)</label>
+                <input
+                  type="number"
+                  value={draftProfile.dailyBudget}
+                  onChange={(e) => setDraftProfile({ ...draftProfile, dailyBudget: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 font-bold text-[#F77F00]"
+                />
+              </div>
+              <div>
+                <label className="text-slate-600 font-medium block mb-1">เป้าหมายสุขภาพ</label>
+                <select
+                  value={draftProfile.goal}
+                  onChange={(e) => setDraftProfile({ ...draftProfile, goal: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200"
                 >
-                  เพิ่ม
-                </button>
+                  <option value="lose">ลดน้ำหนัก</option>
+                  <option value="maintain">รักษาน้ำหนัก</option>
+                  <option value="gain">เพิ่มกล้ามเนื้อ</option>
+                </select>
               </div>
             </div>
-            <div className="sm:col-span-2 flex justify-end">
-              <button
-                type="submit"
-                className="px-6 py-2.5 rounded-xl bg-[#F77F00] text-white font-semibold hover:bg-[#e07200] transition"
-              >
-                บันทึกการเปลี่ยนแปลง
-              </button>
+
+            <div>
+              <label className="text-slate-600 font-medium block mb-1.5">ความชอบด้านอาหาร (เลือกได้หลายข้อ)</label>
+              <div className="flex flex-wrap gap-2">
+                {['ประหยัดงบ', 'โปรตีนสูง', 'ไม่หวาน', 'อาหารคลีน', 'รสจัด', 'ไม่ทานเนื้อวัว'].map((tag) => {
+                  const active = draftProfile.preferences.includes(tag);
+                  return (
+                    <button
+                      type="button"
+                      key={tag}
+                      onClick={() => togglePrefTag(tag)}
+                      className={`px-3 py-1.5 rounded-xl font-medium border transition ${
+                        active
+                          ? 'bg-[#1B4332] text-white border-[#1B4332]'
+                          : 'bg-[#FAF8F5] text-slate-600 border-slate-200'
+                      }`}
+                    >
+                      {tag}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
+
+            <button
+              type="submit"
+              className="px-6 py-2.5 rounded-xl bg-[#F77F00] text-white font-semibold hover:bg-[#e07200] transition"
+            >
+              บันทึกการเปลี่ยนแปลง
+            </button>
           </form>
         )}
       </div>
 
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="bg-white rounded-2xl p-4 border border-slate-100">
           <p className="text-xs text-slate-500">งบอาหารต่อวัน</p>
           <p className="text-xl font-bold text-[#F77F00] mt-1">{profile.dailyBudget} บาท</p>
         </div>
         <div className="bg-white rounded-2xl p-4 border border-slate-100">
-          <p className="text-xs text-slate-500">BMI ปัจจุบัน</p>
-          <p className="text-xl font-bold text-[#1B4332] mt-1">{healthMetrics.bmi}</p>
-        </div>
-        <div className="bg-white rounded-2xl p-4 border border-slate-100">
-          <p className="text-xs text-slate-500">เป้าหมายแคลอรี</p>
-          <p className="text-xl font-bold text-slate-800 mt-1">{healthMetrics.targetCalories} kcal</p>
-        </div>
-        <div className="bg-white rounded-2xl p-4 border border-slate-100">
-          <p className="text-xs text-slate-500">น้ำหนัก / ส่วนสูง</p>
-          <p className="text-xl font-bold text-slate-800 mt-1">
-            {profile.weight} กก. / {profile.height} ซม.
+          <p className="text-xs text-slate-500">BMI / เป้าหมายพลังงาน</p>
+          <p className="text-xl font-bold text-[#1B4332] mt-1">
+            {healthMetrics.bmi} • {healthMetrics.targetCalories} kcal
           </p>
         </div>
+        <div className="bg-white rounded-2xl p-4 border border-slate-100">
+          <p className="text-xs text-slate-500">รายการอาหารที่บันทึกวันนี้</p>
+          <p className="text-xl font-bold text-slate-800 mt-1">{foodLog.length} มื้อ</p>
+        </div>
+        <div className="bg-white rounded-2xl p-4 border border-slate-100">
+          <p className="text-xs text-slate-500">กิจกรรมออกกำลังกาย</p>
+          <p className="text-xl font-bold text-emerald-700 mt-1">{workouts.length} ครั้ง</p>
+        </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="bg-white rounded-3xl p-5 border border-slate-100 shadow-xs space-y-4">
-          <h2 className="font-bold text-base text-[#1B4332]">
-            ร้านอาหารที่บันทึกไว้ ({savedRestaurantsList.length})
-          </h2>
-          {savedRestaurantsList.length === 0 ? (
-            <p className="text-xs text-slate-400 py-6 text-center">ยังไม่มีร้านอาหารที่บันทึกไว้</p>
-          ) : (
-            <div className="space-y-3">
-              {savedRestaurantsList.map((rest) => (
-                <div
+      <div className="bg-white rounded-3xl p-5 sm:p-6 border border-slate-100 shadow-xs space-y-5">
+        <div className="flex gap-2 border-b border-slate-100 pb-3">
+          <button
+            onClick={() => setProfileTab('restaurants')}
+            className={`px-4 py-2 rounded-xl text-xs font-semibold transition ${
+              profileTab === 'restaurants' ? 'bg-[#1B4332] text-white' : 'bg-[#F4F1EA] text-slate-600'
+            }`}
+          >
+            ร้านโปรดที่บันทึกไว้ ({savedRestaurants.length})
+          </button>
+          <button
+            onClick={() => setProfileTab('meals')}
+            className={`px-4 py-2 rounded-xl text-xs font-semibold transition ${
+              profileTab === 'meals' ? 'bg-[#1B4332] text-white' : 'bg-[#F4F1EA] text-slate-600'
+            }`}
+          >
+            เมนูประหยัดงบที่บันทึกไว้ ({savedBudgetMeals.length})
+          </button>
+        </div>
+
+        {profileTab === 'restaurants' ? (
+          savedRestaurants.length > 0 ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              {savedRestaurants.map((rest) => (
+                <RestaurantCard
                   key={rest.id}
-                  className="flex items-center justify-between p-3 rounded-2xl bg-[#FAF8F5] border border-slate-100"
-                >
-                  <div
-                    onClick={() => onSelectRestaurant(rest)}
-                    className="flex items-center gap-3 cursor-pointer"
-                  >
-                    <img src={rest.image} alt={rest.name} className="w-14 h-14 rounded-xl object-cover" />
-                    <div>
-                      <h4 className="font-bold text-sm text-slate-800 hover:text-[#1B4332]">{rest.name}</h4>
-                      <p className="text-xs text-slate-500">
-                        {rest.category} • ~{rest.avgPrice} ฿
-                      </p>
-                    </div>
-                  </div>
+                  restaurant={rest}
+                  isSaved={true}
+                  onToggleSave={() => onToggleSaveRestaurant(rest.id)}
+                  onClick={() => onSelectRestaurant(rest)}
+                />
+              ))}
+            </div>
+          ) : (
+            <p className="text-xs text-slate-400 py-6 text-center">ยังไม่มีร้านโปรดที่บันทึกไว้</p>
+          )
+        ) : savedBudgetMeals.length > 0 ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {savedBudgetMeals.map((meal) => (
+              <div
+                key={meal.id}
+                className="p-3.5 rounded-2xl bg-[#FAF8F5] border border-slate-100 flex items-center justify-between gap-3"
+              >
+                <div>
+                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-[#D8F3DC] text-[#1B4332]">
+                    {meal.source}
+                  </span>
+                  <h4 className="font-bold text-sm text-slate-800 mt-1">{meal.name}</h4>
+                  <p className="text-xs text-slate-500">
+                    ~{meal.price} ฿ • ~{meal.calories} kcal • โปรตีน {meal.protein}g
+                  </p>
+                </div>
+                <div className="flex items-center gap-1.5">
                   <button
-                    onClick={() => onToggleSaveRestaurant(rest.id)}
-                    className="p-2 text-[#F77F00] hover:bg-orange-50 rounded-xl"
+                    onClick={() => onAddFoodToLog(meal)}
+                    className="px-3 py-1.5 rounded-xl bg-[#1B4332] text-white text-xs font-semibold"
                   >
-                    <Bookmark className="w-4 h-4 fill-[#F77F00]" />
+                    + กินวันนี้
+                  </button>
+                  <button
+                    onClick={() => onToggleSaveBudgetMeal(meal)}
+                    className="p-1.5 text-slate-400 hover:text-rose-500"
+                  >
+                    <Trash2 className="w-4 h-4" />
                   </button>
                 </div>
-              ))}
-            </div>
-          )}
-        </div>
-
-        <div className="bg-white rounded-3xl p-5 border border-slate-100 shadow-xs space-y-4">
-          <h2 className="font-bold text-base text-[#1B4332]">
-            เมนูประหยัดงบที่บันทึกไว้ ({savedBudgetMeals.length})
-          </h2>
-          {savedBudgetMeals.length === 0 ? (
-            <p className="text-xs text-slate-400 py-6 text-center">ยังไม่มีเมนูประหยัดที่บันทึกไว้</p>
-          ) : (
-            <div className="space-y-3">
-              {savedBudgetMeals.map((meal) => (
-                <div
-                  key={meal.id}
-                  className="flex items-center justify-between p-3 rounded-2xl bg-[#FAF8F5] border border-slate-100 gap-2"
-                >
-                  <div>
-                    <h4 className="font-bold text-sm text-slate-800">{meal.name}</h4>
-                    <p className="text-xs text-slate-500">
-                      ~{meal.price} ฿ • ~{meal.calories} kcal • โปรตีน {meal.protein}g
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <button
-                      onClick={() => onAddFoodToLog(meal)}
-                      className="px-3 py-1.5 rounded-xl bg-[#1B4332] text-white text-xs font-medium"
-                    >
-                      + บันทึกกิน
-                    </button>
-                    <button
-                      onClick={() => onToggleSaveBudgetMeal(meal)}
-                      className="p-1.5 text-slate-400 hover:text-rose-500"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      </div>
-
-      <div className="bg-white rounded-3xl p-5 border border-slate-100 shadow-xs grid grid-cols-1 md:grid-cols-2 gap-6">
-        <div>
-          <h3 className="font-bold text-sm text-[#1B4332] mb-3">ประวัติการกินล่าสุด ({foodLog.length})</h3>
-          <div className="space-y-2 text-xs">
-            {foodLog.slice(0, 4).map((f) => (
-              <div key={f.id} className="flex justify-between p-2.5 rounded-xl bg-[#FAF8F5]">
-                <span className="font-medium text-slate-700 truncate pr-2">{f.name}</span>
-                <span className="text-[#F77F00] font-semibold shrink-0">{f.calories} kcal</span>
               </div>
             ))}
           </div>
-        </div>
-        <div>
-          <h3 className="font-bold text-sm text-[#1B4332] mb-3">
-            ประวัติการออกกำลังกายล่าสุด ({workouts.length})
-          </h3>
-          <div className="space-y-2 text-xs">
-            {workouts.slice(0, 4).map((w) => (
-              <div key={w.id} className="flex justify-between p-2.5 rounded-xl bg-[#FAF8F5]">
-                <span className="font-medium text-slate-700">
-                  {w.type} ({w.duration} นาที)
-                </span>
-                <span className="text-emerald-700 font-semibold shrink-0">-{w.calories} kcal</span>
-              </div>
-            ))}
-          </div>
-        </div>
+        ) : (
+          <p className="text-xs text-slate-400 py-6 text-center">ยังไม่มีเมนูประหยัดงบที่บันทึกไว้</p>
+        )}
       </div>
     </div>
   );
