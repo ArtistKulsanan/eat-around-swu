@@ -32,12 +32,15 @@ import {
   ChefHat,
   Edit3,
   UserCheck,
-  RefreshCw
+  RefreshCw,
+  ImagePlus,
+  LogOut,
+  Lock
 } from 'lucide-react';
 import ResearchExportCard from './ResearchExportCard';
 
 // ============================================================================
-// SUPABASE CLIENT (ฐานข้อมูลกลางสำหรับโพสต์และคอมมูนิตี้ที่ทุกคนเห็นร่วมกัน)
+// SUPABASE CLIENT (ฐานข้อมูลกลางสำหรับโพสต์และบัญชีผู้ใช้แยกตาม Username)
 // ============================================================================
 
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL || '';
@@ -47,6 +50,37 @@ const supabase =
   SUPABASE_URL && SUPABASE_ANON_KEY
     ? createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
     : null;
+
+// ช่วยย่อขนาดรูปที่ผู้ใช้อัปโหลดให้กว้างไม่เกิน 760px เพื่อเก็บใน jsonb ได้ลื่นและไม่หนักเกินไป
+function compressImageFileToDataUrl(file, maxWidth = 760, quality = 0.72) {
+  return new Promise((resolve, reject) => {
+    if (!file || !file.type.startsWith('image/')) {
+      reject(new Error('กรุณาเลือกไฟล์รูปภาพเท่านั้น'));
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      const img = new Image();
+      img.onload = () => {
+        const scale = img.width > maxWidth ? maxWidth / img.width : 1;
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.round(img.width * scale);
+        canvas.height = Math.round(img.height * scale);
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve(event.target.result);
+          return;
+        }
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        resolve(canvas.toDataURL('image/jpeg', quality));
+      };
+      img.onerror = () => reject(new Error('ไม่สามารถอ่านไฟล์รูปภาพได้'));
+      img.src = event.target.result;
+    };
+    reader.onerror = () => reject(new Error('เกิดข้อผิดพลาดในการโหลดรูปภาพ'));
+    reader.readAsDataURL(file);
+  });
+}
 
 // ============================================================================
 // ERROR BOUNDARY
@@ -90,7 +124,7 @@ class ErrorBoundary extends React.Component {
 }
 
 // ============================================================================
-// SAMPLE DATA (ข้อมูลตัวอย่างรอบ มศว ประสานมิตร)
+// SAMPLE & EMPTY INITIAL DATA (ข้อมูลร้าน/เมนูกลาง + สถานะเริ่มต้นว่างสำหรับผู้ใช้ใหม่)
 // ============================================================================
 
 const FOOD_CATEGORIES = [
@@ -251,7 +285,7 @@ const INITIAL_RESTAURANTS = [
     hours: '11:00 - 20:30 น. (ทุกวัน)',
     address: 'ถนนอโศกมนตรี ใกล้แยกอโศก-เพชรบุรี',
     image: 'https://images.unsplash.com/photo-1546069901-d5bfd2cbfb1f?auto=format&fit=crop&w=800&q=80',
-    description: 'ข้าวหน้าญี่ปุ่นจานด่วน ราคานักศึกษา ข้าวหน้าไก่เทอริยากิและข้าวหน้าหมูทงคัตสึซอสเข้มข้น',
+    description: 'ข้าวหน้าญี่ปุ่นจานด่วน ราคานักศึกษา ข้าวหน้าไก่ย่างเทอริยากิและข้าวหน้าหมูทงคัตสึซอสเข้มข้น',
     mapCoords: { x: 78, y: 62 },
     menus: [
       { id: 'm13', name: 'ข้าวหน้าไก่ย่างเทอริยากิไข่ออนเซ็น', price: 89, calories: 540, protein: 34, carbs: 66, fat: 14 },
@@ -566,288 +600,427 @@ const INITIAL_COMMUNITY_POSTS = [
   }
 ];
 
-const INITIAL_USER_PROFILE = {
+// ค่าเริ่มต้นสำหรับบัญชีที่สมัครใหม่: ว่างเปล่าและเป็น 0 ไม่ยัดข้อมูลตัวอย่างส่วนตัวให้
+const EMPTY_USER_PROFILE = {
+  username: '',
   name: '',
   faculty: 'วิทยาลัยนวัตกรรมสื่อสารสังคม',
-  bio: 'นิสิต มศว สายประหยัด เน้นกินคุ้ม สุขภาพดี',
-  dailyBudget: 180,
+  bio: 'นิสิต มศว',
+  dailyBudget: 150,
   gender: 'male',
   age: 20,
   height: 170,
   weight: 65,
   activityLevel: 'moderate',
   goal: 'maintain',
-  preferences: ['ประหยัดงบ', 'โปรตีนสูง', 'ไม่หวาน']
+  preferences: ['ประหยัดงบ']
 };
 
-const INITIAL_FOOD_LOG = [
-  {
-    id: 'log-1',
-    name: 'ไข่ต้มเซเว่น (2 ฟอง) + ขนมปังโฮลวีท',
-    calories: 295,
-    protein: 18,
-    carbs: 30,
-    fat: 11,
-    meal: 'มื้อเช้า',
-    price: 42,
-    time: '08:15'
-  },
-  {
-    id: 'log-2',
-    name: 'ข้าวกะเพราไก่ชิ้น + ไข่ดาว (ป้าแต๋วตามสั่ง)',
-    calories: 560,
-    protein: 28,
-    carbs: 62,
-    fat: 21,
-    meal: 'มื้อกลางวัน',
-    price: 55,
-    time: '12:20'
-  }
-];
+const EMPTY_USER_DATA = {
+  savedRestaurantIds: [],
+  savedBudgetMeals: [],
+  foodLog: [],
+  workouts: [],
+  customTray: []
+};
 
-const INITIAL_WORKOUTS = [
-  {
-    id: 'wo-1',
-    type: 'วิ่ง (Running)',
-    duration: 35,
-    calories: 320,
-    date: 'วันนี้',
-    note: 'วิ่งจ็อกกิ้งสนามกีฬา มศว ประสานมิตร'
-  },
-  {
-    id: 'wo-2',
-    type: 'เวทเทรนนิ่ง (Weight Training)',
-    duration: 45,
-    calories: 240,
-    date: 'เมื่อวาน',
-    note: 'เล่นอกและหลัง ฟิตเนส มศว'
-  }
-];
-
-const WEEKLY_CALORIE_HISTORY = [
-  { day: 'จ.', intake: 1950, burned: 250 },
-  { day: 'อ.', intake: 2100, burned: 400 },
-  { day: 'พ.', intake: 1820, burned: 180 },
-  { day: 'พฤ.', intake: 2050, burned: 350 },
-  { day: 'ศ.', intake: 2250, burned: 300 },
-  { day: 'ส.', intake: 1890, burned: 420 }
+const EMPTY_WEEKLY_HISTORY = [
+  { day: 'จ.', intake: 0, burned: 0 },
+  { day: 'อ.', intake: 0, burned: 0 },
+  { day: 'พ.', intake: 0, burned: 0 },
+  { day: 'พฤ.', intake: 0, burned: 0 },
+  { day: 'ศ.', intake: 0, burned: 0 },
+  { day: 'ส.', intake: 0, burned: 0 }
 ];
 // ============================================================================
-// ONBOARDING SCREEN
+// AUTH SCREEN (สมัครสมาชิก Register / เข้าสู่ระบบ Login ด้วย Username)
 // ============================================================================
 
-function OnboardingScreen({ profile, onCompleteOnboarding }) {
-  const [formData, setFormData] = useState({
-    name: profile.name || '',
-    faculty: profile.faculty || 'วิทยาลัยนวัตกรรมสื่อสารสังคม',
-    gender: profile.gender || 'male',
-    age: profile.age || 20,
-    weight: profile.weight || 65,
-    height: profile.height || 170,
-    dailyBudget: profile.dailyBudget || 180,
-    activityLevel: profile.activityLevel || 'moderate',
-    goal: profile.goal || 'maintain'
+function AuthScreen({ onAuthSuccess, showToast }) {
+  const [authMode, setAuthMode] = useState('login'); // 'login' | 'register'
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [isLoading, setIsLoading] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
+
+  const [regProfile, setRegProfile] = useState({
+    name: '',
+    faculty: 'วิทยาลัยนวัตกรรมสื่อสารสังคม',
+    gender: 'male',
+    age: 20,
+    weight: 65,
+    height: 170,
+    dailyBudget: 150,
+    activityLevel: 'moderate',
+    goal: 'maintain'
   });
 
   const livePreview = useMemo(() => {
-    const w = Math.max(20, Number(formData.weight) || 60);
-    const h = Math.max(100, Number(formData.height) || 170);
-    const age = Math.max(10, Number(formData.age) || 20);
+    const w = Math.max(20, Number(regProfile.weight) || 60);
+    const h = Math.max(100, Number(regProfile.height) || 170);
+    const age = Math.max(10, Number(regProfile.age) || 20);
     const hMeter = h / 100;
     const bmi = (w / (hMeter * hMeter)).toFixed(1);
 
-    let bmiLabel = 'สมส่วน';
-    if (bmi < 18.5) bmiLabel = 'ผอม / น้ำหนักน้อย';
-    else if (bmi >= 23 && bmi < 25) bmiLabel = 'ท้วม / เริ่มเกินเกณฑ์';
-    else if (bmi >= 25) bmiLabel = 'น้ำหนักเกิน';
-
-    const baseBmr = 10 * w + 6.25 * h - 5 * age + (formData.gender === 'male' ? 5 : -161);
-    const mult = { sedentary: 1.2, light: 1.375, moderate: 1.55, active: 1.725 }[formData.activityLevel] || 1.375;
+    const baseBmr = 10 * w + 6.25 * h - 5 * age + (regProfile.gender === 'male' ? 5 : -161);
+    const mult = { sedentary: 1.2, light: 1.375, moderate: 1.55, active: 1.725 }[regProfile.activityLevel] || 1.375;
     let tdee = Math.round(baseBmr * mult);
-    if (formData.goal === 'lose') tdee = Math.max(1200, tdee - 400);
-    if (formData.goal === 'gain') tdee = tdee + 300;
+    if (regProfile.goal === 'lose') tdee = Math.max(1200, tdee - 400);
+    if (regProfile.goal === 'gain') tdee = tdee + 300;
 
-    return { bmi, bmiLabel, tdee };
-  }, [formData]);
+    return { bmi, tdee };
+  }, [regProfile]);
 
-  const handleSubmit = (e) => {
+  const handleLogin = async (e) => {
     e.preventDefault();
-    const cleanedName = formData.name.trim() || 'นิสิต มศว';
-    onCompleteOnboarding({
-      ...profile,
-      ...formData,
-      name: cleanedName,
-      age: Number(formData.age) || 20,
-      weight: Number(formData.weight) || 65,
-      height: Number(formData.height) || 170,
-      dailyBudget: Number(formData.dailyBudget) || 180
-    });
+    setErrorMsg('');
+    const cleanUser = username.trim().toLowerCase();
+    if (!cleanUser || !password.trim()) {
+      setErrorMsg('กรุณากรอก Username และ Password ให้ครบถ้วน');
+      return;
+    }
+
+    setIsLoading(true);
+    try {
+      if (supabase) {
+        const { data, error } = await supabase
+          .from('app_users')
+          .select('*')
+          .eq('username', cleanUser)
+          .maybeSingle();
+
+        if (error) throw error;
+        if (!data) {
+          setErrorMsg('ไม่พบ Username นี้ในระบบ กรุณากดแท็บ "สมัครสมาชิก (Register)" ก่อน');
+          setIsLoading(false);
+          return;
+        }
+        if (data.password !== password) {
+          setErrorMsg('Password ไม่ถูกต้อง กรุณาลองใหม่อีกครั้ง');
+          setIsLoading(false);
+          return;
+        }
+
+        const loadedProfile = { ...EMPTY_USER_PROFILE, ...(data.profile || {}), username: cleanUser };
+        const loadedUserData = { ...EMPTY_USER_DATA, ...(data.user_data || {}) };
+        onAuthSuccess(cleanUser, loadedProfile, loadedUserData);
+        showToast(`เข้าสู่ระบบสำเร็จ ยินดีต้อนรับกลับ ${loadedProfile.name || cleanUser}!`);
+      } else {
+        // Fallback กรณีออฟไลน์
+        const localUsers = JSON.parse(localStorage.getItem('swu_local_accounts') || '{}');
+        const found = localUsers[cleanUser];
+        if (!found || found.password !== password) {
+          setErrorMsg('Username หรือ Password ไม่ถูกต้อง (โหมดออฟไลน์)');
+          setIsLoading(false);
+          return;
+        }
+        onAuthSuccess(cleanUser, found.profile, found.userData);
+        showToast(`เข้าสู่ระบบสำเร็จ (${cleanUser})`);
+      }
+    } catch (err) {
+      console.error('Login error:', err);
+      setErrorMsg('เกิดข้อผิดพลาดในการเข้าสู่ระบบ กรุณาตรวจสอบการเชื่อมต่อ Supabase');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleRegister = async (e) => {
+    e.preventDefault();
+    setErrorMsg('');
+    const cleanUser = username.trim().toLowerCase();
+    if (!cleanUser || cleanUser.length < 3) {
+      setErrorMsg('Username ต้องมีอย่างน้อย 3 ตัวอักษร (ภาษาอังกฤษหรือตัวเลข)');
+      return;
+    }
+    if (!password.trim() || password.length < 4) {
+      setErrorMsg('Password ต้องมีอย่างน้อย 4 ตัวอักษร');
+      return;
+    }
+
+    const finalProfile = {
+      ...EMPTY_USER_PROFILE,
+      ...regProfile,
+      username: cleanUser,
+      name: regProfile.name.trim() || cleanUser,
+      age: Number(regProfile.age) || 20,
+      weight: Number(regProfile.weight) || 65,
+      height: Number(regProfile.height) || 170,
+      dailyBudget: Number(regProfile.dailyBudget) || 150
+    };
+
+    const freshUserData = { ...EMPTY_USER_DATA };
+
+    setIsLoading(true);
+    try {
+      if (supabase) {
+        const { data: existing, error: checkError } = await supabase
+          .from('app_users')
+          .select('username')
+          .eq('username', cleanUser)
+          .maybeSingle();
+
+        if (checkError) throw checkError;
+        if (existing) {
+          setErrorMsg('Username นี้มีผู้ใช้งานแล้ว กรุณาเปลี่ยนชื่ออื่นหรือกดเข้าสู่ระบบ');
+          setIsLoading(false);
+          return;
+        }
+
+        const { error: insertError } = await supabase.from('app_users').insert({
+          username: cleanUser,
+          password: password,
+          profile: finalProfile,
+          user_data: freshUserData
+        });
+
+        if (insertError) throw insertError;
+      }
+
+      const localUsers = JSON.parse(localStorage.getItem('swu_local_accounts') || '{}');
+      localUsers[cleanUser] = { password, profile: finalProfile, userData: freshUserData };
+      localStorage.setItem('swu_local_accounts', JSON.stringify(localUsers));
+
+      onAuthSuccess(cleanUser, finalProfile, freshUserData);
+      showToast(`สมัครสมาชิกสำเร็จ! เริ่มต้นใช้งานบัญชี ${cleanUser}`);
+    } catch (err) {
+      console.error('Register error:', err);
+      setErrorMsg('ไม่สามารถสมัครสมาชิกได้ กรุณาตรวจสอบว่าได้สร้างตาราง app_users ใน Supabase แล้ว');
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-[#FAF8F5] via-[#F2F7F4] to-[#E8F3EC] flex items-center justify-center p-4 py-8">
-      <div className="max-w-2xl w-full bg-white rounded-3xl shadow-xl border border-emerald-900/10 overflow-hidden">
-        <div className="bg-gradient-to-r from-[#1B4332] to-[#2D6A4F] text-white p-6 sm:p-8">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 text-xs font-medium text-[#D8F3DC] mb-3">
-            <UserCheck className="w-3.5 h-3.5 text-[#F77F00]" />
-            <span>ตั้งค่าข้อมูลก่อนเริ่มใช้งาน Eat Around SWU</span>
+      <div className="max-w-xl w-full bg-white rounded-3xl shadow-xl border border-emerald-900/10 overflow-hidden">
+        <div className="bg-gradient-to-r from-[#1B4332] to-[#2D6A4F] text-white p-6 sm:p-7">
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 text-xs font-medium text-[#D8F3DC] mb-2.5">
+            <Utensils className="w-3.5 h-3.5 text-[#F77F00]" />
+            <span>Eat Around SWU • ระบบบัญชีผู้ใช้งานรายบุคคล</span>
           </div>
-          <h1 className="text-2xl sm:text-3xl font-bold">ยินดีต้อนรับสู่ Eat Around SWU</h1>
-          <p className="text-xs sm:text-sm text-emerald-100/90 mt-1.5">
-            กรอกข้อมูลเบื้องต้นเพียงครั้งเดียว ระบบจะคำนวณค่า BMI, พลังงานที่ควรได้รับต่อวัน และงบอาหารให้เหมาะกับคุณทันที
+          <h1 className="text-2xl font-bold">
+            {authMode === 'login' ? 'เข้าสู่ระบบ Eat Around SWU' : 'สมัครสมาชิกใหม่ (Register)'}
+          </h1>
+          <p className="text-xs text-emerald-100/90 mt-1">
+            {authMode === 'login'
+              ? 'กรอก Username และ Password เพื่อโหลดประวัติการกิน ร้านโปรด และแผนงบประมาณของคุณ'
+              : 'สร้างบัญชีด้วย Username และ Password ข้อมูลการใช้งานของคุณจะแยกเก็บเป็นส่วนตัว'}
           </p>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-6 sm:p-8 space-y-5">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs sm:text-sm">
-            <div>
-              <label className="font-semibold text-slate-700 block mb-1.5">ชื่อ / ชื่อเล่น *</label>
-              <input
-                type="text"
-                required
-                value={formData.name}
-                onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                placeholder="เช่น นนท์ / ณัฐพล"
-                className="w-full px-3.5 py-2.5 rounded-xl bg-[#FAF8F5] border border-slate-200 focus:outline-none focus:border-[#1B4332]"
-              />
-            </div>
+        <div className="p-6 sm:p-7 space-y-5">
+          <div className="grid grid-cols-2 gap-2 bg-[#F4F1EA] p-1 rounded-2xl text-xs sm:text-sm">
+            <button
+              type="button"
+              onClick={() => {
+                setAuthMode('login');
+                setErrorMsg('');
+              }}
+              className={`py-2.5 rounded-xl font-bold transition ${
+                authMode === 'login' ? 'bg-[#1B4332] text-white shadow-xs' : 'text-slate-600'
+              }`}
+            >
+              เข้าสู่ระบบ (Login)
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setAuthMode('register');
+                setErrorMsg('');
+              }}
+              className={`py-2.5 rounded-xl font-bold transition ${
+                authMode === 'register' ? 'bg-[#1B4332] text-white shadow-xs' : 'text-slate-600'
+              }`}
+            >
+              สมัครสมาชิก (Register)
+            </button>
+          </div>
 
-            <div>
-              <label className="font-semibold text-slate-700 block mb-1.5">คณะ / สาขา</label>
-              <input
-                type="text"
-                value={formData.faculty}
-                onChange={(e) => setFormData({ ...formData, faculty: e.target.value })}
-                placeholder="เช่น คณะบริหารธุรกิจเพื่อสังคม"
-                className="w-full px-3.5 py-2.5 rounded-xl bg-[#FAF8F5] border border-slate-200 focus:outline-none focus:border-[#1B4332]"
-              />
+          {errorMsg && (
+            <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
+              {errorMsg}
             </div>
+          )}
 
-            <div>
-              <label className="font-semibold text-slate-700 block mb-1.5">เพศ</label>
-              <select
-                value={formData.gender}
-                onChange={(e) => setFormData({ ...formData, gender: e.target.value })}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-[#FAF8F5] border border-slate-200 focus:outline-none focus:border-[#1B4332]"
+          {authMode === 'login' ? (
+            <form onSubmit={handleLogin} className="space-y-4 text-xs sm:text-sm">
+              <div>
+                <label className="font-semibold text-slate-700 block mb-1.5">Username *</label>
+                <div className="relative">
+                  <User className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    required
+                    value={username}
+                    onChange={(e) => setUsername(e.target.value)}
+                    placeholder="กรอก Username ของคุณ"
+                    className="w-full pl-10 pr-4 py-3 rounded-xl bg-[#FAF8F5] border border-slate-200 focus:outline-none focus:border-[#1B4332]"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="font-semibold text-slate-700 block mb-1.5">Password *</label>
+                <div className="relative">
+                  <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="password"
+                    required
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="กรอกรหัสผ่าน"
+                    className="w-full pl-10 pr-4 py-3 rounded-xl bg-[#FAF8F5] border border-slate-200 focus:outline-none focus:border-[#1B4332]"
+                  />
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                disabled={isLoading}
+                className="w-full py-3.5 rounded-2xl bg-[#F77F00] hover:bg-[#e07200] disabled:opacity-60 text-white font-bold text-sm shadow-md transition"
               >
-                <option value="male">ชาย</option>
-                <option value="female">หญิง</option>
-              </select>
-            </div>
+                {isLoading ? 'กำลังตรวจสอบบัญชี...' : 'เข้าสู่ระบบ'}
+              </button>
+            </form>
+          ) : (
+            <form onSubmit={handleRegister} className="space-y-4 text-xs sm:text-sm">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-[#FAF8F5] p-3.5 rounded-2xl border border-slate-200/70">
+                <div>
+                  <label className="font-semibold text-slate-700 block mb-1">ตั้ง Username (ภาษาอังกฤษ) *</label>
+                  <input
+                    type="text"
+                    required
+                    value={username}
+                    onChange={(e) => setUsername(e.target.value)}
+                    placeholder="เช่น non_swu"
+                    className="w-full px-3 py-2.5 rounded-xl bg-white border border-slate-200 focus:outline-none focus:border-[#1B4332]"
+                  />
+                </div>
+                <div>
+                  <label className="font-semibold text-slate-700 block mb-1">ตั้ง Password *</label>
+                  <input
+                    type="password"
+                    required
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="อย่างน้อย 4 ตัวอักษร"
+                    className="w-full px-3 py-2.5 rounded-xl bg-white border border-slate-200 focus:outline-none focus:border-[#1B4332]"
+                  />
+                </div>
+              </div>
 
-            <div>
-              <label className="font-semibold text-slate-700 block mb-1.5">อายุ (ปี)</label>
-              <input
-                type="number"
-                min="12"
-                max="80"
-                required
-                value={formData.age}
-                onChange={(e) => setFormData({ ...formData, age: e.target.value })}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-[#FAF8F5] border border-slate-200 focus:outline-none focus:border-[#1B4332]"
-              />
-            </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="font-semibold text-slate-700 block mb-1">ชื่อเล่นที่แสดงในแอป *</label>
+                  <input
+                    type="text"
+                    required
+                    value={regProfile.name}
+                    onChange={(e) => setRegProfile({ ...regProfile, name: e.target.value })}
+                    placeholder="เช่น นนท์"
+                    className="w-full px-3 py-2.5 rounded-xl bg-[#FAF8F5] border border-slate-200"
+                  />
+                </div>
+                <div>
+                  <label className="font-semibold text-slate-700 block mb-1">คณะ / สาขา</label>
+                  <input
+                    type="text"
+                    value={regProfile.faculty}
+                    onChange={(e) => setRegProfile({ ...regProfile, faculty: e.target.value })}
+                    className="w-full px-3 py-2.5 rounded-xl bg-[#FAF8F5] border border-slate-200"
+                  />
+                </div>
+                <div>
+                  <label className="font-semibold text-slate-700 block mb-1">เพศ</label>
+                  <select
+                    value={regProfile.gender}
+                    onChange={(e) => setRegProfile({ ...regProfile, gender: e.target.value })}
+                    className="w-full px-3 py-2.5 rounded-xl bg-[#FAF8F5] border border-slate-200"
+                  >
+                    <option value="male">ชาย</option>
+                    <option value="female">หญิง</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="font-semibold text-slate-700 block mb-1">อายุ (ปี)</label>
+                  <input
+                    type="number"
+                    min="12"
+                    max="80"
+                    value={regProfile.age}
+                    onChange={(e) => setRegProfile({ ...regProfile, age: e.target.value })}
+                    className="w-full px-3 py-2.5 rounded-xl bg-[#FAF8F5] border border-slate-200"
+                  />
+                </div>
+                <div>
+                  <label className="font-semibold text-slate-700 block mb-1">น้ำหนัก (กก.)</label>
+                  <input
+                    type="number"
+                    min="25"
+                    max="250"
+                    step="0.5"
+                    value={regProfile.weight}
+                    onChange={(e) => setRegProfile({ ...regProfile, weight: e.target.value })}
+                    className="w-full px-3 py-2.5 rounded-xl bg-[#FAF8F5] border border-slate-200"
+                  />
+                </div>
+                <div>
+                  <label className="font-semibold text-slate-700 block mb-1">ส่วนสูง (ซม.)</label>
+                  <input
+                    type="number"
+                    min="100"
+                    max="230"
+                    value={regProfile.height}
+                    onChange={(e) => setRegProfile({ ...regProfile, height: e.target.value })}
+                    className="w-full px-3 py-2.5 rounded-xl bg-[#FAF8F5] border border-slate-200"
+                  />
+                </div>
+                <div>
+                  <label className="font-semibold text-slate-700 block mb-1">งบค่าอาหารต่อวัน (บาท)</label>
+                  <input
+                    type="number"
+                    min="30"
+                    max="2000"
+                    step="10"
+                    value={regProfile.dailyBudget}
+                    onChange={(e) => setRegProfile({ ...regProfile, dailyBudget: e.target.value })}
+                    className="w-full px-3 py-2.5 rounded-xl bg-orange-50/70 border border-orange-200 font-bold text-[#F77F00]"
+                  />
+                </div>
+                <div>
+                  <label className="font-semibold text-slate-700 block mb-1">เป้าหมาย</label>
+                  <select
+                    value={regProfile.goal}
+                    onChange={(e) => setRegProfile({ ...regProfile, goal: e.target.value })}
+                    className="w-full px-3 py-2.5 rounded-xl bg-[#FAF8F5] border border-slate-200"
+                  >
+                    <option value="lose">ลดน้ำหนัก / ลีนหุ่น</option>
+                    <option value="maintain">รักษาน้ำหนัก / คุมงบ</option>
+                    <option value="gain">เพิ่มกล้ามเนื้อ</option>
+                  </select>
+                </div>
+              </div>
 
-            <div>
-              <label className="font-semibold text-slate-700 block mb-1.5">น้ำหนัก (กก.) *</label>
-              <input
-                type="number"
-                min="25"
-                max="250"
-                step="0.5"
-                required
-                value={formData.weight}
-                onChange={(e) => setFormData({ ...formData, weight: e.target.value })}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-[#FAF8F5] border border-slate-200 focus:outline-none focus:border-[#1B4332]"
-              />
-            </div>
+              <div className="p-3 rounded-2xl bg-[#F4F1EA] flex items-center justify-between text-xs">
+                <span>
+                  BMI: <strong className="text-[#1B4332]">{livePreview.bmi}</strong>
+                </span>
+                <span>
+                  เป้าหมายพลังงาน: <strong className="text-[#F77F00]">{livePreview.tdee} kcal/วัน</strong>
+                </span>
+              </div>
 
-            <div>
-              <label className="font-semibold text-slate-700 block mb-1.5">ส่วนสูง (ซม.) *</label>
-              <input
-                type="number"
-                min="100"
-                max="230"
-                required
-                value={formData.height}
-                onChange={(e) => setFormData({ ...formData, height: e.target.value })}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-[#FAF8F5] border border-slate-200 focus:outline-none focus:border-[#1B4332]"
-              />
-            </div>
-
-            <div>
-              <label className="font-semibold text-slate-700 block mb-1.5">งบประมาณค่าอาหารต่อวัน (บาท)</label>
-              <input
-                type="number"
-                min="30"
-                max="2000"
-                step="10"
-                required
-                value={formData.dailyBudget}
-                onChange={(e) => setFormData({ ...formData, dailyBudget: e.target.value })}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-orange-50/70 border border-orange-200 font-bold text-[#F77F00] focus:outline-none"
-              />
-            </div>
-
-            <div>
-              <label className="font-semibold text-slate-700 block mb-1.5">ระดับกิจกรรมในแต่ละวัน</label>
-              <select
-                value={formData.activityLevel}
-                onChange={(e) => setFormData({ ...formData, activityLevel: e.target.value })}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-[#FAF8F5] border border-slate-200 focus:outline-none focus:border-[#1B4332]"
+              <button
+                type="submit"
+                disabled={isLoading}
+                className="w-full py-3.5 rounded-2xl bg-[#1B4332] hover:bg-[#2D6A4F] disabled:opacity-60 text-white font-bold text-sm shadow-md transition"
               >
-                <option value="sedentary">นั่งเรียนเป็นหลัก (กิจกรรมน้อย)</option>
-                <option value="light">ออกกำลังกายเบาๆ 1-3 วัน/สัปดาห์</option>
-                <option value="moderate">ออกกำลังกายปานกลาง 3-5 วัน/สัปดาห์</option>
-                <option value="active">ออกกำลังกายหนัก 6-7 วัน/สัปดาห์</option>
-              </select>
-            </div>
-          </div>
-
-          <div className="space-y-1.5 text-xs sm:text-sm">
-            <label className="font-semibold text-slate-700 block">เป้าหมายหลักของคุณ</label>
-            <div className="grid grid-cols-3 gap-2.5">
-              {[
-                { key: 'lose', label: 'ลดน้ำหนัก / ลีนหุ่น' },
-                { key: 'maintain', label: 'รักษาน้ำหนัก / คุมงบ' },
-                { key: 'gain', label: 'เพิ่มกล้ามเนื้อ / น้ำหนัก' }
-              ].map((g) => (
-                <button
-                  type="button"
-                  key={g.key}
-                  onClick={() => setFormData({ ...formData, goal: g.key })}
-                  className={`py-2.5 px-3 rounded-xl font-semibold text-xs sm:text-sm border transition ${
-                    formData.goal === g.key
-                      ? 'bg-[#1B4332] text-white border-[#1B4332]'
-                      : 'bg-[#FAF8F5] text-slate-600 border-slate-200 hover:border-[#1B4332]'
-                  }`}
-                >
-                  {g.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="p-4 rounded-2xl bg-[#F4F1EA] flex flex-wrap items-center justify-between gap-3 text-xs sm:text-sm">
-            <div>
-              <span className="text-slate-500">BMI เบื้องต้น: </span>
-              <strong className="text-[#1B4332]">{livePreview.bmi}</strong>{' '}
-              <span className="text-xs text-slate-500">({livePreview.bmiLabel})</span>
-            </div>
-            <div>
-              <span className="text-slate-500">เป้าหมายพลังงาน: </span>
-              <strong className="text-[#F77F00]">{livePreview.tdee} kcal/วัน</strong>
-            </div>
-          </div>
-
-          <button
-            type="submit"
-            className="w-full py-3.5 rounded-2xl bg-[#F77F00] hover:bg-[#e07200] text-white font-bold text-sm sm:text-base shadow-lg transition flex items-center justify-center gap-2"
-          >
-            <span>บันทึกข้อมูลและเข้าสู่หน้าเว็บหลัก</span>
-            <ChevronRight className="w-5 h-5" />
-          </button>
-        </form>
+                {isLoading ? 'กำลังสร้างบัญชี...' : 'สมัครสมาชิกและเริ่มใช้งาน'}
+              </button>
+            </form>
+          )}
+        </div>
       </div>
     </div>
   );
@@ -869,67 +1042,30 @@ function EatAroundSwuApp() {
     }, 3200);
   }, []);
 
+  const [currentUser, setCurrentUser] = useState(() => {
+    try {
+      return localStorage.getItem('swu_current_username') || '';
+    } catch {
+      return '';
+    }
+  });
+
   const [profile, setProfile] = useState(() => {
     try {
       const saved = localStorage.getItem('swu_profile');
-      return saved ? JSON.parse(saved) : INITIAL_USER_PROFILE;
+      return saved ? JSON.parse(saved) : EMPTY_USER_PROFILE;
     } catch {
-      return INITIAL_USER_PROFILE;
+      return EMPTY_USER_PROFILE;
     }
   });
 
-  const [hasCompletedOnboarding, setHasCompletedOnboarding] = useState(() => {
-    try {
-      return localStorage.getItem('swu_onboarded') === 'true';
-    } catch {
-      return false;
-    }
-  });
-
-  const [restaurants, setRestaurants] = useState(() => {
-    try {
-      const saved = localStorage.getItem('swu_restaurants');
-      return saved ? JSON.parse(saved) : INITIAL_RESTAURANTS;
-    } catch {
-      return INITIAL_RESTAURANTS;
-    }
-  });
-
-  const [savedRestaurantIds, setSavedRestaurantIds] = useState(() => {
-    try {
-      const saved = localStorage.getItem('swu_saved_rests');
-      return saved ? JSON.parse(saved) : ['rest-1', 'rest-3'];
-    } catch {
-      return ['rest-1', 'rest-3'];
-    }
-  });
-
-  const [savedBudgetMeals, setSavedBudgetMeals] = useState(() => {
-    try {
-      const saved = localStorage.getItem('swu_saved_meals');
-      return saved ? JSON.parse(saved) : [BUDGET_ITEMS[3], BUDGET_ITEMS[6]];
-    } catch {
-      return [BUDGET_ITEMS[3], BUDGET_ITEMS[6]];
-    }
-  });
-
-  const [foodLog, setFoodLog] = useState(() => {
-    try {
-      const saved = localStorage.getItem('swu_food_log');
-      return saved ? JSON.parse(saved) : INITIAL_FOOD_LOG;
-    } catch {
-      return INITIAL_FOOD_LOG;
-    }
-  });
-
-  const [workouts, setWorkouts] = useState(() => {
-    try {
-      const saved = localStorage.getItem('swu_workouts');
-      return saved ? JSON.parse(saved) : INITIAL_WORKOUTS;
-    } catch {
-      return INITIAL_WORKOUTS;
-    }
-  });
+  const [restaurants, setRestaurants] = useState(INITIAL_RESTAURANTS);
+  const [savedRestaurantIds, setSavedRestaurantIds] = useState([]);
+  const [savedBudgetMeals, setSavedBudgetMeals] = useState([]);
+  const [foodLog, setFoodLog] = useState([]);
+  const [workouts, setWorkouts] = useState([]);
+  const [customTray, setCustomTray] = useState([]);
+  const [isUserLoaded, setIsUserLoaded] = useState(false);
 
   const [communityPosts, setCommunityPosts] = useState(() => {
     try {
@@ -940,7 +1076,120 @@ function EatAroundSwuApp() {
     }
   });
 
-  // ดึงโพสต์และคอมเมนต์ส่วนกลางจาก Supabase + สมัคร Realtime อัปเดตข้ามเครื่องอัตโนมัติ
+  // โหลดข้อมูลส่วนตัวของ Username ที่ล็อกอินค้างไว้
+  useEffect(() => {
+    let cancelled = false;
+    async function loadCurrentUserData() {
+      if (!currentUser) {
+        setIsUserLoaded(true);
+        return;
+      }
+      try {
+        if (supabase) {
+          const { data } = await supabase
+            .from('app_users')
+            .select('profile, user_data')
+            .eq('username', currentUser)
+            .maybeSingle();
+
+          if (!cancelled && data) {
+            setProfile({ ...EMPTY_USER_PROFILE, ...(data.profile || {}), username: currentUser });
+            const ud = { ...EMPTY_USER_DATA, ...(data.user_data || {}) };
+            setSavedRestaurantIds(ud.savedRestaurantIds || []);
+            setSavedBudgetMeals(ud.savedBudgetMeals || []);
+            setFoodLog(ud.foodLog || []);
+            setWorkouts(ud.workouts || []);
+            setCustomTray(ud.customTray || []);
+            setIsUserLoaded(true);
+            return;
+          }
+        }
+        const savedUd = JSON.parse(localStorage.getItem(`swu_userdata_${currentUser}`) || 'null');
+        if (!cancelled && savedUd) {
+          setSavedRestaurantIds(savedUd.savedRestaurantIds || []);
+          setSavedBudgetMeals(savedUd.savedBudgetMeals || []);
+          setFoodLog(savedUd.foodLog || []);
+          setWorkouts(savedUd.workouts || []);
+          setCustomTray(savedUd.customTray || []);
+        }
+      } catch (err) {
+        console.error('Load user data error:', err);
+      } finally {
+        if (!cancelled) setIsUserLoaded(true);
+      }
+    }
+    loadCurrentUserData();
+    return () => {
+      cancelled = true;
+    };
+  }, [currentUser]);
+
+  // ซิงก์ข้อมูลส่วนตัวของแต่ละ Username กลับไปที่ Supabase อัตโนมัติเมื่อมีการเปลี่ยนแปลง
+  useEffect(() => {
+    if (!currentUser || !isUserLoaded) return;
+    const payloadData = {
+      savedRestaurantIds,
+      savedBudgetMeals,
+      foodLog,
+      workouts,
+      customTray
+    };
+    try {
+      localStorage.setItem('swu_current_username', currentUser);
+      localStorage.setItem('swu_profile', JSON.stringify(profile));
+      localStorage.setItem(`swu_userdata_${currentUser}`, JSON.stringify(payloadData));
+    } catch (e) {
+      console.error('Local storage sync error:', e);
+    }
+
+    if (supabase) {
+      const timer = setTimeout(() => {
+        supabase
+          .from('app_users')
+          .update({ profile, user_data: payloadData })
+          .eq('username', currentUser)
+          .then(({ error }) => {
+            if (error) console.error('Supabase user sync error:', error);
+          });
+      }, 600);
+      return () => clearTimeout(timer);
+    }
+  }, [
+    currentUser,
+    isUserLoaded,
+    profile,
+    savedRestaurantIds,
+    savedBudgetMeals,
+    foodLog,
+    workouts,
+    customTray
+  ]);
+
+  const handleAuthSuccess = (username, loadedProfile, loadedUserData) => {
+    setCurrentUser(username);
+    setProfile({ ...EMPTY_USER_PROFILE, ...loadedProfile, username });
+    setSavedRestaurantIds(loadedUserData.savedRestaurantIds || []);
+    setSavedBudgetMeals(loadedUserData.savedBudgetMeals || []);
+    setFoodLog(loadedUserData.foodLog || []);
+    setWorkouts(loadedUserData.workouts || []);
+    setCustomTray(loadedUserData.customTray || []);
+    setIsUserLoaded(true);
+    setActiveTab('home');
+  };
+
+  const handleLogout = () => {
+    localStorage.removeItem('swu_current_username');
+    setCurrentUser('');
+    setProfile(EMPTY_USER_PROFILE);
+    setSavedRestaurantIds([]);
+    setSavedBudgetMeals([]);
+    setFoodLog([]);
+    setWorkouts([]);
+    setCustomTray([]);
+    showToast('ออกจากระบบเรียบร้อยแล้ว', 'info');
+  };
+
+  // ดึงโพสต์ส่วนกลางจาก Supabase
   const fetchSharedPosts = useCallback(async (showFeedback = false) => {
     if (!supabase) return;
     setIsSyncingPosts(true);
@@ -963,7 +1212,6 @@ function EatAroundSwuApp() {
           setCommunityPosts(mapped);
         }
       } else {
-        // Seed โพสต์เริ่มต้นขึ้นตารางส่วนกลางครั้งแรก หากตารางยังว่าง
         const seedRows = INITIAL_COMMUNITY_POSTS.map((p) => ({
           id: p.id,
           payload: p
@@ -977,7 +1225,7 @@ function EatAroundSwuApp() {
     } catch (err) {
       console.error('Supabase fetch error:', err);
       if (showFeedback) {
-        showToast('ไม่สามารถซิงก์กับ Supabase ได้ กรุณาตรวจสอบค่า URL/Key หรือ Policy', 'info');
+        showToast('ไม่สามารถซิงก์กับ Supabase ได้ กรุณาตรวจสอบการเชื่อมต่อ', 'info');
       }
     } finally {
       setIsSyncingPosts(false);
@@ -990,9 +1238,7 @@ function EatAroundSwuApp() {
       const { error } = await supabase
         .from('community_posts')
         .upsert({ id: postObj.id, payload: postObj }, { onConflict: 'id' });
-      if (error) {
-        console.error('Supabase upsert error:', error);
-      }
+      if (error) console.error('Supabase upsert error:', error);
     } catch (err) {
       console.error('Supabase upsert exception:', err);
     }
@@ -1020,27 +1266,11 @@ function EatAroundSwuApp() {
 
   useEffect(() => {
     try {
-      localStorage.setItem('swu_restaurants', JSON.stringify(restaurants));
-      localStorage.setItem('swu_saved_rests', JSON.stringify(savedRestaurantIds));
-      localStorage.setItem('swu_saved_meals', JSON.stringify(savedBudgetMeals));
-      localStorage.setItem('swu_profile', JSON.stringify(profile));
-      localStorage.setItem('swu_food_log', JSON.stringify(foodLog));
-      localStorage.setItem('swu_workouts', JSON.stringify(workouts));
       localStorage.setItem('swu_posts', JSON.stringify(communityPosts));
-      localStorage.setItem('swu_onboarded', String(hasCompletedOnboarding));
     } catch (e) {
-      console.error('Storage error', e);
+      console.error('Posts storage error:', e);
     }
-  }, [
-    restaurants,
-    savedRestaurantIds,
-    savedBudgetMeals,
-    profile,
-    foodLog,
-    workouts,
-    communityPosts,
-    hasCompletedOnboarding
-  ]);
+  }, [communityPosts]);
 
   const [exploreSearch, setExploreSearch] = useState('');
   const [exploreCategory, setExploreCategory] = useState('ทั้งหมด');
@@ -1054,14 +1284,6 @@ function EatAroundSwuApp() {
   const [budgetMode, setBudgetMode] = useState('meal');
   const [budgetSourceFilter, setBudgetSourceFilter] = useState('all');
   const [budgetSortBy, setBudgetSortBy] = useState('lowest');
-  const [customTray, setCustomTray] = useState([BUDGET_ITEMS[4]]);
-
-  const handleCompleteOnboarding = (newProfileData) => {
-    setProfile(newProfileData);
-    setHasCompletedOnboarding(true);
-    setActiveTab('home');
-    showToast(`ยินดีต้อนรับ ${newProfileData.name} สู่ Eat Around SWU!`);
-  };
 
   const healthMetrics = useMemo(() => {
     const heightM = profile.height / 100;
@@ -1198,7 +1420,7 @@ function EatAroundSwuApp() {
     if (!text.trim()) return;
     const newReview = {
       id: `rev-${Date.now()}`,
-      user: `${profile.name || 'นิสิต มศว'} ${profile.faculty.split(' ')[0]}`,
+      user: `${profile.name || currentUser} (${profile.faculty.split(' ')[0]})`,
       rating: Number(rating),
       text: text.trim(),
       date: 'เมื่อสักครู่'
@@ -1226,7 +1448,7 @@ function EatAroundSwuApp() {
     if (targetRest) {
       const syncedPost = {
         id: `post-${Date.now()}`,
-        author: `${profile.name || 'นิสิต มศว'} (${profile.faculty})`,
+        author: `${profile.name || currentUser} (${profile.faculty})`,
         avatarColor: 'bg-emerald-800',
         category: 'ร้านเด็ดรอบ มศว',
         title: `รีวิวร้าน ${targetRest.name} (${rating} ดาว)`,
@@ -1248,20 +1470,29 @@ function EatAroundSwuApp() {
     showToast('ส่งรีวิวสำเร็จ! รีวิวถูกแชร์ไปยังคอมมูนิตี้ส่วนกลางด้วย');
   };
 
-  const handleResetDemoData = () => {
-    setRestaurants(INITIAL_RESTAURANTS);
-    setSavedRestaurantIds(['rest-1', 'rest-3']);
-    setSavedBudgetMeals([BUDGET_ITEMS[3], BUDGET_ITEMS[6]]);
-    setProfile(INITIAL_USER_PROFILE);
-    setFoodLog(INITIAL_FOOD_LOG);
-    setWorkouts(INITIAL_WORKOUTS);
-    setCommunityPosts(INITIAL_COMMUNITY_POSTS);
-    setHasCompletedOnboarding(false);
-    showToast('รีเซ็ตข้อมูลและเปิดหน้ากรอกข้อมูลเริ่มต้นใหม่แล้ว!');
+  const handleClearAccountActivity = () => {
+    setSavedRestaurantIds([]);
+    setSavedBudgetMeals([]);
+    setFoodLog([]);
+    setWorkouts([]);
+    setCustomTray([]);
+    showToast('ล้างประวัติการใช้งานของบัญชีนี้เป็นค่าว่างทั้งหมดแล้ว!');
   };
 
-  if (!hasCompletedOnboarding) {
-    return <OnboardingScreen profile={profile} onCompleteOnboarding={handleCompleteOnboarding} />;
+  if (!currentUser) {
+    return (
+      <>
+        {toast && (
+          <div className="fixed top-4 right-4 z-50 max-w-sm">
+            <div className="flex items-center gap-3 px-4 py-3 rounded-2xl shadow-xl bg-[#1B4332] text-white border border-emerald-600">
+              <CheckCircle2 className="w-5 h-5 text-[#52B788] shrink-0" />
+              <p className="text-sm font-medium">{toast.message}</p>
+            </div>
+          </div>
+        )}
+        <AuthScreen onAuthSuccess={handleAuthSuccess} showToast={showToast} />
+      </>
+    );
   }
 
   const navItems = [
@@ -1311,10 +1542,10 @@ function EatAroundSwuApp() {
               <div className="flex items-center gap-1.5">
                 <span className="font-bold text-lg tracking-tight text-[#1B4332]">Eat Around SWU</span>
                 <span className="hidden sm:inline-block text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[#D8F3DC] text-[#1B4332]">
-                  ประสานมิตร
+                  @{currentUser}
                 </span>
               </div>
-              <p className="text-[11px] text-slate-500 hidden sm:block">สวัสดี {profile.name || 'นิสิต มศว'}</p>
+              <p className="text-[11px] text-slate-500 hidden sm:block">สวัสดี {profile.name || currentUser}</p>
             </div>
           </button>
 
@@ -1421,7 +1652,7 @@ function EatAroundSwuApp() {
             onShareComboToCommunity={(comboTitle, totalCost, totalCals, items) => {
               const newPost = {
                 id: `post-${Date.now()}`,
-                author: `${profile.name} (${profile.faculty})`,
+                author: `${profile.name || currentUser} (${profile.faculty})`,
                 avatarColor: 'bg-[#1B4332]',
                 category: totalCost <= 50 ? 'งบไม่เกิน 50 บาท' : 'งบไม่เกิน 100 บาท',
                 title: comboTitle,
@@ -1486,6 +1717,7 @@ function EatAroundSwuApp() {
         {activeTab === 'profile' && (
           <>
             <ProfilePage
+              currentUser={currentUser}
               profile={profile}
               setProfile={setProfile}
               healthMetrics={healthMetrics}
@@ -1498,8 +1730,8 @@ function EatAroundSwuApp() {
               onAddFoodToLog={handleAddFoodToLog}
               foodLog={foodLog}
               workouts={workouts}
-              onResetDemoData={handleResetDemoData}
-              onReopenOnboarding={() => setHasCompletedOnboarding(false)}
+              onClearAccountActivity={handleClearAccountActivity}
+              onLogout={handleLogout}
               showToast={showToast}
             />
 
@@ -1615,7 +1847,7 @@ function HomePage({
         <div className="relative z-10 max-w-3xl space-y-5">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 backdrop-blur-xs text-xs font-medium text-[#D8F3DC]">
             <Sparkles className="w-3.5 h-3.5 text-[#F77F00]" />
-            <span>ยินดีต้อนรับ {profile.name || 'นิสิต มศว'} • มศว ประสานมิตร</span>
+            <span>ยินดีต้อนรับ {profile.name || profile.username || 'นิสิต มศว'} • มศว ประสานมิตร</span>
           </div>
 
           <h1 className="text-2xl sm:text-4xl font-bold leading-tight">
@@ -1818,7 +2050,7 @@ function HomePage({
         <div className="flex items-center justify-between">
           <div>
             <h2 className="text-lg font-bold text-[#1B4332]">ร้านยอดฮิตรอบ มศว ประสานมิตร</h2>
-            <p className="text-xs text-slate-500">ข้อมูลร้านค้าและราคาเป็นตัวอย่างประกอบการใช้งาน</p>
+            <p className="text-xs text-slate-500">กดไอคอนบันทึกเพื่อเก็บเข้าร้านโปรดส่วนตัวของคุณ</p>
           </div>
           <button
             onClick={() => onNavigate('explore')}
@@ -1860,27 +2092,32 @@ function HomePage({
             <div
               key={post.id}
               onClick={() => onNavigate('community')}
-              className="cursor-pointer bg-white rounded-2xl p-4 border border-slate-100 shadow-xs hover:shadow-md transition flex flex-col justify-between gap-3"
+              className="cursor-pointer bg-white rounded-2xl overflow-hidden border border-slate-100 shadow-xs hover:shadow-md transition flex flex-col justify-between"
             >
-              <div className="space-y-2.5">
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-[#D8F3DC] text-[#1B4332]">
-                    {post.category}
-                  </span>
-                  <span className="text-xs font-bold text-[#F77F00]">~{post.price} ฿</span>
+              {post.image && (
+                <img src={post.image} alt={post.title} className="w-full h-36 object-cover" />
+              )}
+              <div className="p-4 flex-1 flex flex-col justify-between gap-3">
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-[#D8F3DC] text-[#1B4332]">
+                      {post.category}
+                    </span>
+                    <span className="text-xs font-bold text-[#F77F00]">~{post.price} ฿</span>
+                  </div>
+                  <h3 className="font-bold text-sm text-slate-800 line-clamp-2">{post.title}</h3>
+                  <p className="text-xs text-slate-500 line-clamp-2">{post.content}</p>
                 </div>
-                <h3 className="font-bold text-sm text-slate-800 line-clamp-2">{post.title}</h3>
-                <p className="text-xs text-slate-500 line-clamp-2">{post.content}</p>
-              </div>
-              <div className="flex items-center justify-between pt-2 border-t border-slate-100 text-xs text-slate-500">
-                <span className="truncate max-w-[160px]">{post.author}</span>
-                <div className="flex items-center gap-3">
-                  <span className="flex items-center gap-1 text-rose-500 font-medium">
-                    <Heart className="w-3.5 h-3.5 fill-rose-500" /> {post.likes}
-                  </span>
-                  <span className="flex items-center gap-1">
-                    <MessageCircle className="w-3.5 h-3.5" /> {post.comments?.length || 0}
-                  </span>
+                <div className="flex items-center justify-between pt-2 border-t border-slate-100 text-xs text-slate-500">
+                  <span className="truncate max-w-[160px]">{post.author}</span>
+                  <div className="flex items-center gap-3">
+                    <span className="flex items-center gap-1 text-rose-500 font-medium">
+                      <Heart className="w-3.5 h-3.5 fill-rose-500" /> {post.likes}
+                    </span>
+                    <span className="flex items-center gap-1">
+                      <MessageCircle className="w-3.5 h-3.5" /> {post.comments?.length || 0}
+                    </span>
+                  </div>
                 </div>
               </div>
             </div>
@@ -1950,7 +2187,7 @@ function ExplorePage({
         <div>
           <h1 className="text-2xl font-bold text-[#1B4332]">ค้นหาร้านอาหารรอบ มศว ประสานมิตร</h1>
           <p className="text-xs sm:text-sm text-slate-500">
-            สำรวจร้านเด็ด ราคานิสิต รอบซอยประสานมิตร ตลาดนัด มศว และประตู 4 (ข้อมูลตัวอย่างเพื่อการวางแผน)
+            สำรวจร้านเด็ด ราคานิสิต รอบซอยประสานมิตร ตลาดนัด มศว และประตู 4
           </p>
         </div>
 
@@ -2227,7 +2464,7 @@ function RestaurantCard({ restaurant, isSaved, onToggleSave, onClick }) {
 
         <div className="p-4 cursor-pointer" onClick={onClick}>
           <div className="flex items-center justify-between text-xs mb-1">
-            <span className="text-slate-400">ข้อมูลตัวอย่าง</span>
+            <span className="text-slate-400">{restaurant.location}</span>
             <span className="flex items-center gap-1 font-semibold text-amber-500">
               <Star className="w-3.5 h-3.5 fill-amber-400" /> {restaurant.rating} ({restaurant.reviewCount})
             </span>
@@ -2748,7 +2985,7 @@ function BudgetPlannerPage({
           <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
             {customTray.length === 0 ? (
               <div className="text-center py-6 text-xs text-slate-400 border border-dashed border-slate-200 rounded-2xl">
-                กดปุ่ม "+ ใส่ถาดจัดเซต" จากรายการด้านซ้ายเพื่อจับคู่มื้ออาหาร
+                ถาดจัดเซตยังว่างอยู่ กดปุ่ม "+ ใส่ถาดจัดเซต" จากรายการด้านซ้ายเพื่อจับคู่มื้ออาหาร
               </div>
             ) : (
               customTray.map((item, idx) => (
@@ -3067,7 +3304,7 @@ function HealthDashboardPage({
           <div className="pt-4 border-t border-slate-100">
             <p className="text-xs font-semibold text-slate-600 mb-3">สถิติแคลอรีรายสัปดาห์ (ย้อนหลัง 7 วัน)</p>
             <div className="grid grid-cols-7 gap-2 items-end h-28 pt-2">
-              {[...WEEKLY_CALORIE_HISTORY, { day: 'วันนี้', intake: todayStats.consumedCalories, burned: todayStats.todayBurned }].map(
+              {[...EMPTY_WEEKLY_HISTORY, { day: 'วันนี้', intake: todayStats.consumedCalories, burned: todayStats.todayBurned }].map(
                 (d, idx) => {
                   const heightPct = Math.min(100, Math.round((d.intake / 2500) * 100));
                   const isToday = d.day === 'วันนี้';
@@ -3076,7 +3313,7 @@ function HealthDashboardPage({
                       <span className="text-[10px] text-slate-400">{d.intake}</span>
                       <div className="w-full max-w-[32px] bg-[#F4F1EA] rounded-t-xl h-20 flex items-end overflow-hidden">
                         <div
-                          style={{ height: `${Math.max(10, heightPct)}%` }}
+                          style={{ height: `${d.intake > 0 ? Math.max(10, heightPct) : 0}%` }}
                           className={`w-full rounded-t-xl transition-all ${
                             isToday ? 'bg-[#F77F00]' : 'bg-[#52B788]'
                           }`}
@@ -3115,36 +3352,42 @@ function HealthDashboardPage({
         </div>
 
         <div className="space-y-2.5">
-          {foodLog
-            .filter((item) => selectedMealTab === 'ทั้งหมด' || item.meal === selectedMealTab)
-            .map((entry) => (
-              <div
-                key={entry.id}
-                className="p-3.5 rounded-2xl bg-[#FAF8F5] border border-slate-100 flex items-center justify-between gap-3"
-              >
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-[#D8F3DC] text-[#1B4332]">
-                      {entry.meal}
-                    </span>
-                    <span className="text-[11px] text-slate-400">{entry.time} น.</span>
-                    {entry.price > 0 && (
-                      <span className="text-[11px] font-semibold text-[#F77F00]">~{entry.price} ฿</span>
-                    )}
-                  </div>
-                  <h4 className="font-semibold text-sm text-slate-800 mt-1">{entry.name}</h4>
-                  <p className="text-xs text-slate-500 mt-0.5">
-                    ~{entry.calories} kcal • โปรตีน {entry.protein}g • คาร์บ {entry.carbs}g • ไขมัน {entry.fat}g
-                  </p>
-                </div>
-                <button
-                  onClick={() => onRemoveFood(entry.id)}
-                  className="p-2 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition"
+          {foodLog.filter((item) => selectedMealTab === 'ทั้งหมด' || item.meal === selectedMealTab).length === 0 ? (
+            <div className="text-center py-8 text-xs text-slate-400 border border-dashed border-slate-200 rounded-2xl">
+              ยังไม่มีรายการอาหารที่บันทึกไว้ กดปุ่ม "+ บันทึกมื้ออาหาร" เพื่อเริ่มบันทึกได้เลย
+            </div>
+          ) : (
+            foodLog
+              .filter((item) => selectedMealTab === 'ทั้งหมด' || item.meal === selectedMealTab)
+              .map((entry) => (
+                <div
+                  key={entry.id}
+                  className="p-3.5 rounded-2xl bg-[#FAF8F5] border border-slate-100 flex items-center justify-between gap-3"
                 >
-                  <Trash2 className="w-4 h-4" />
-                </button>
-              </div>
-            ))}
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-[#D8F3DC] text-[#1B4332]">
+                        {entry.meal}
+                      </span>
+                      <span className="text-[11px] text-slate-400">{entry.time} น.</span>
+                      {entry.price > 0 && (
+                        <span className="text-[11px] font-semibold text-[#F77F00]">~{entry.price} ฿</span>
+                      )}
+                    </div>
+                    <h4 className="font-semibold text-sm text-slate-800 mt-1">{entry.name}</h4>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      ~{entry.calories} kcal • โปรตีน {entry.protein}g • คาร์บ {entry.carbs}g • ไขมัน {entry.fat}g
+                    </p>
+                  </div>
+                  <button
+                    onClick={() => onRemoveFood(entry.id)}
+                    className="p-2 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              ))
+          )}
         </div>
       </div>
 
@@ -3352,19 +3595,19 @@ function FitnessPage({ workouts, setWorkouts, todayStats, onNavigate, showToast 
   }, [workouts]);
 
   const weeklyActivityBars = [
-    { label: 'จ.', mins: 30 },
-    { label: 'อ.', mins: 45 },
+    { label: 'จ.', mins: 0 },
+    { label: 'อ.', mins: 0 },
     { label: 'พ.', mins: 0 },
-    { label: 'พฤ.', mins: 60 },
-    { label: 'ศ.', mins: 40 },
-    { label: 'ส.', mins: 45 },
+    { label: 'พฤ.', mins: 0 },
+    { label: 'ศ.', mins: 0 },
+    { label: 'ส.', mins: 0 },
     { label: 'วันนี้', mins: todayStats.todayExerciseMins }
   ];
 
   const monthlyActivityBars = [
-    { label: 'สัปดาห์ 1', mins: 160 },
-    { label: 'สัปดาห์ 2', mins: 210 },
-    { label: 'สัปดาห์ 3', mins: 185 },
+    { label: 'สัปดาห์ 1', mins: 0 },
+    { label: 'สัปดาห์ 2', mins: 0 },
+    { label: 'สัปดาห์ 3', mins: 0 },
     { label: 'สัปดาห์นี้', mins: summaryStats.totalMins }
   ];
 
@@ -3525,7 +3768,7 @@ function FitnessPage({ workouts, setWorkouts, todayStats, onNavigate, showToast 
                     <span className="text-[11px] font-semibold text-slate-600">{bar.mins}น.</span>
                     <div className="w-full max-w-[44px] h-24 bg-[#FAF8F5] rounded-t-xl flex items-end overflow-hidden">
                       <div
-                        style={{ height: `${Math.max(8, pct)}%` }}
+                        style={{ height: `${bar.mins > 0 ? Math.max(8, pct) : 0}%` }}
                         className="w-full bg-gradient-to-t from-[#1B4332] to-[#52B788] rounded-t-xl transition-all duration-500"
                       />
                     </div>
@@ -3539,34 +3782,40 @@ function FitnessPage({ workouts, setWorkouts, todayStats, onNavigate, showToast 
           <div className="bg-white rounded-3xl p-5 sm:p-6 border border-slate-100 shadow-xs space-y-3">
             <h2 className="font-bold text-base text-[#1B4332]">ประวัติการออกกำลังกายล่าสุด</h2>
             <div className="space-y-2.5">
-              {workouts.map((wo) => (
-                <div
-                  key={wo.id}
-                  className="p-3.5 rounded-2xl bg-[#FAF8F5] border border-slate-100 flex items-center justify-between gap-3"
-                >
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-xl bg-[#D8F3DC] text-[#1B4332] flex items-center justify-center shrink-0">
-                      <Activity className="w-5 h-5" />
-                    </div>
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <h4 className="font-bold text-sm text-slate-800">{wo.type}</h4>
-                        <span className="text-[11px] text-slate-400">• {wo.date}</span>
-                      </div>
-                      <p className="text-xs text-slate-500">{wo.note}</p>
-                      <p className="text-xs font-semibold text-[#F77F00] mt-0.5">
-                        {wo.duration} นาที • เผาผลาญ ~{wo.calories} kcal
-                      </p>
-                    </div>
-                  </div>
-                  <button
-                    onClick={() => handleDeleteWorkout(wo.id)}
-                    className="p-2 text-slate-400 hover:text-rose-500"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
+              {workouts.length === 0 ? (
+                <div className="text-center py-8 text-xs text-slate-400 border border-dashed border-slate-200 rounded-2xl">
+                  ยังไม่มีประวัติการออกกำลังกาย บันทึกกิจกรรมแรกของคุณจากฟอร์มด้านซ้ายได้เลย
                 </div>
-              ))}
+              ) : (
+                workouts.map((wo) => (
+                  <div
+                    key={wo.id}
+                    className="p-3.5 rounded-2xl bg-[#FAF8F5] border border-slate-100 flex items-center justify-between gap-3"
+                  >
+                    <div className="flex items-center gap-3">
+                      <div className="w-10 h-10 rounded-xl bg-[#D8F3DC] text-[#1B4332] flex items-center justify-center shrink-0">
+                        <Activity className="w-5 h-5" />
+                      </div>
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <h4 className="font-bold text-sm text-slate-800">{wo.type}</h4>
+                          <span className="text-[11px] text-slate-400">• {wo.date}</span>
+                        </div>
+                        <p className="text-xs text-slate-500">{wo.note}</p>
+                        <p className="text-xs font-semibold text-[#F77F00] mt-0.5">
+                          {wo.duration} นาที • เผาผลาญ ~{wo.calories} kcal
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      onClick={() => handleDeleteWorkout(wo.id)}
+                      className="p-2 text-slate-400 hover:text-rose-500"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                ))
+              )}
             </div>
           </div>
         </div>
@@ -3575,7 +3824,7 @@ function FitnessPage({ workouts, setWorkouts, todayStats, onNavigate, showToast 
   );
 }
 // ============================================================================
-// 6. COMMUNITY PAGE (โพสต์ กดถูกใจ และคอมเมนต์ผ่านฐานข้อมูลกลาง Supabase)
+// 6. COMMUNITY PAGE (พร้อมปุ่มอัปโหลดรูปภาพตอนสร้างโพสต์)
 // ============================================================================
 
 function CommunityPage({
@@ -3589,8 +3838,9 @@ function CommunityPage({
   isSupabaseConnected
 }) {
   const [selectedCategory, setSelectedCategory] = useState('ทั้งหมด');
-  const [showNewPostModal, setShowNewPostModal] = useState(false);
+  const [showCreateModal, setShowCreateModal] = useState(false);
   const [commentInputs, setCommentInputs] = useState({});
+  const [isUploadingImage, setIsUploadingImage] = useState(false);
 
   const [newPost, setNewPost] = useState({
     category: 'งบไม่เกิน 50 บาท',
@@ -3598,44 +3848,58 @@ function CommunityPage({
     restaurantName: '',
     price: '',
     rating: 5,
-    content: '',
-    image: 'https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&w=800&q=80'
+    image: '',
+    content: ''
   });
 
-  const postCategories = [
+  const categories = [
     'ทั้งหมด',
     'งบไม่เกิน 50 บาท',
     'งบไม่เกิน 100 บาท',
     'เมนูโปรตีนสูง',
     'ร้านเด็ดรอบ มศว',
-    'แชร์สูตรประหยัดงบ'
+    'ทำกินเองประหยัดงบ'
   ];
 
+  const filteredPosts = useMemo(() => {
+    if (selectedCategory === 'ทั้งหมด') return posts;
+    return posts.filter((p) => p.category === selectedCategory);
+  }, [posts, selectedCategory]);
+
   const handleToggleLike = (postId) => {
+    let targetPost = null;
     setPosts((prev) =>
       prev.map((p) => {
         if (p.id !== postId) return p;
         const nextLiked = !p.liked;
-        const updatedPost = {
+        const updated = {
           ...p,
           liked: nextLiked,
           likes: nextLiked ? p.likes + 1 : Math.max(0, p.likes - 1)
         };
-        onUpsertPost(updatedPost);
-        return updatedPost;
+        targetPost = updated;
+        return updated;
       })
     );
+    if (targetPost) {
+      onUpsertPost(targetPost);
+    }
   };
 
   const handleToggleSavePost = (postId) => {
+    let targetPost = null;
     setPosts((prev) =>
       prev.map((p) => {
         if (p.id !== postId) return p;
-        const updatedPost = { ...p, saved: !p.saved };
-        onUpsertPost(updatedPost);
-        return updatedPost;
+        const updated = { ...p, saved: !p.saved };
+        targetPost = updated;
+        return updated;
       })
     );
+    if (targetPost) {
+      onUpsertPost(targetPost);
+    }
+    showToast('อัปเดตสถานะบันทึกโพสต์แล้ว');
   };
 
   const handleAddComment = (postId, e) => {
@@ -3645,25 +3909,40 @@ function CommunityPage({
 
     const newComment = {
       id: `c-${Date.now()}`,
-      user: `${profile.name || 'นิสิต มศว'} (${profile.faculty.split(' ')[0]})`,
+      user: `${profile.name || profile.username || 'นิสิต มศว'} (${profile.faculty.split(' ')[0]})`,
       text,
       time: 'เมื่อสักครู่'
     };
 
+    let targetPost = null;
     setPosts((prev) =>
       prev.map((p) => {
         if (p.id !== postId) return p;
-        const updatedPost = {
-          ...p,
-          comments: [...(p.comments || []), newComment]
-        };
-        onUpsertPost(updatedPost);
-        return updatedPost;
+        const updated = { ...p, comments: [...(p.comments || []), newComment] };
+        targetPost = updated;
+        return updated;
       })
     );
-
+    if (targetPost) {
+      onUpsertPost(targetPost);
+    }
     setCommentInputs((prev) => ({ ...prev, [postId]: '' }));
-    showToast('เพิ่มความคิดเห็นลงฐานข้อมูลกลางเรียบร้อย!');
+    showToast('เพิ่มความคิดเห็นแล้ว!');
+  };
+
+  const handleImageFileChange = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setIsUploadingImage(true);
+    try {
+      const compressedDataUrl = await compressImageFileToDataUrl(file, 760, 0.72);
+      setNewPost((prev) => ({ ...prev, image: compressedDataUrl }));
+      showToast('แนบรูปภาพเรียบร้อยแล้ว!');
+    } catch (err) {
+      showToast(err.message || 'อัปโหลดรูปภาพไม่สำเร็จ', 'info');
+    } finally {
+      setIsUploadingImage(false);
+    }
   };
 
   const handleCreatePost = (e) => {
@@ -3672,14 +3951,14 @@ function CommunityPage({
 
     const created = {
       id: `post-${Date.now()}`,
-      author: `${profile.name || 'นิสิต มศว'} (${profile.faculty})`,
+      author: `${profile.name || profile.username || 'นิสิต มศว'} (${profile.faculty})`,
       avatarColor: 'bg-[#1B4332]',
       category: newPost.category,
       title: newPost.title.trim(),
-      restaurantName: newPost.restaurantName.trim() || 'รอบ มศว ประสานมิตร',
+      restaurantName: newPost.restaurantName.trim() || 'ย่าน มศว ประสานมิตร',
       price: Number(newPost.price) || 50,
       rating: Number(newPost.rating) || 5,
-      image: newPost.image,
+      image: newPost.image.trim() || '',
       content: newPost.content.trim(),
       likes: 1,
       liked: true,
@@ -3696,27 +3975,19 @@ function CommunityPage({
       restaurantName: '',
       price: '',
       rating: 5,
-      content: '',
-      image: 'https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&w=800&q=80'
+      image: '',
+      content: ''
     });
-    setShowNewPostModal(false);
-    showToast('เผยแพร่โพสต์สู่คอมมูนิตี้ส่วนกลางเรียบร้อยแล้ว!');
+    setShowCreateModal(false);
+    showToast('เผยแพร่โพสต์ลงคอมมูนิตี้ส่วนกลางเรียบร้อยแล้ว!');
   };
-
-  const filteredPosts = useMemo(() => {
-    if (selectedCategory === 'ทั้งหมด') return posts;
-    return posts.filter((p) => p.category === selectedCategory);
-  }, [posts, selectedCategory]);
 
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-[#1B4332]">คอมมูนิตี้ชาว มศว แชร์ของอร่อย & ประหยัดงบ</h1>
-          <div className="flex flex-wrap items-center gap-2 mt-1">
-            <p className="text-xs sm:text-sm text-slate-500">
-              แลกเปลี่ยนพิกัดร้านคุ้มงบ สูตรกินประหยัด และรีวิวจากเพื่อนนิสิต
-            </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-2xl font-bold text-[#1B4332]">คอมมูนิตี้แชร์พิกัด & สูตรประหยัดงบ</h1>
             <span
               className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full ${
                 isSupabaseConnected
@@ -3724,40 +3995,43 @@ function CommunityPage({
                   : 'bg-amber-100 text-amber-800'
               }`}
             >
-              {isSupabaseConnected ? '● เชื่อมต่อ Supabase (เห็นร่วมกันทุกเครื่อง)' : '○ โหมดออฟไลน์ / ยังไม่ใส่ค่า Supabase'}
+              {isSupabaseConnected ? 'ซิงก์สดผ่าน Supabase' : 'โหมดออฟไลน์ในเครื่อง'}
             </span>
           </div>
+          <p className="text-xs sm:text-sm text-slate-500">
+            แลกเปลี่ยนไอเดียกินอิ่มคุ้มค่า รีวิวร้านรอบ มศว และเมนูสุขภาพราคานิสิต
+          </p>
         </div>
-
         <div className="flex items-center gap-2 self-start">
+          {isSupabaseConnected && (
+            <button
+              type="button"
+              onClick={onRefreshPosts}
+              disabled={isSyncingPosts}
+              className="px-3.5 py-3 rounded-2xl bg-white hover:bg-slate-50 text-[#1B4332] border border-slate-200 text-xs font-semibold flex items-center gap-1.5 transition"
+            >
+              <RefreshCw className={`w-4 h-4 ${isSyncingPosts ? 'animate-spin' : ''}`} />
+              <span>{isSyncingPosts ? 'กำลังซิงก์...' : 'รีเฟรชโพสต์'}</span>
+            </button>
+          )}
           <button
-            type="button"
-            onClick={onRefreshPosts}
-            disabled={isSyncingPosts}
-            className="px-3.5 py-3 rounded-2xl bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 text-xs font-semibold flex items-center gap-1.5 transition"
-          >
-            <RefreshCw className={`w-4 h-4 ${isSyncingPosts ? 'animate-spin text-[#1B4332]' : ''}`} />
-            <span>{isSyncingPosts ? 'กำลังซิงก์...' : 'รีเฟรชโพสต์'}</span>
-          </button>
-
-          <button
-            onClick={() => setShowNewPostModal(true)}
+            onClick={() => setShowCreateModal(true)}
             className="px-5 py-3 rounded-2xl bg-[#F77F00] hover:bg-[#e07200] text-white text-sm font-semibold shadow-md flex items-center gap-2 transition"
           >
-            <Edit3 className="w-4 h-4" /> เขียนรีวิว / แชร์เมนู
+            <Plus className="w-4 h-4" /> สร้างโพสต์ใหม่
           </button>
         </div>
       </div>
 
       <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
-        {postCategories.map((cat) => (
+        {categories.map((cat) => (
           <button
             key={cat}
             onClick={() => setSelectedCategory(cat)}
             className={`px-4 py-2 rounded-full text-xs font-semibold shrink-0 transition ${
               selectedCategory === cat
-                ? 'bg-[#1B4332] text-white'
-                : 'bg-white border border-slate-200 text-slate-600 hover:bg-[#D8F3DC]'
+                ? 'bg-[#1B4332] text-white shadow-xs'
+                : 'bg-white text-slate-600 border border-slate-200 hover:bg-[#D8F3DC]'
             }`}
           >
             {cat}
@@ -3776,9 +4050,9 @@ function CommunityPage({
                 <div
                   className={`w-9 h-9 rounded-full ${
                     post.avatarColor || 'bg-[#1B4332]'
-                  } text-white font-bold text-xs flex items-center justify-center shrink-0`}
+                  } text-white flex items-center justify-center font-bold text-sm shrink-0`}
                 >
-                  {post.author.slice(0, 2)}
+                  {post.author?.charAt(0) || 'S'}
                 </div>
                 <div className="min-w-0">
                   <p className="text-xs font-bold text-slate-800 truncate">{post.author}</p>
@@ -3791,16 +4065,26 @@ function CommunityPage({
             </div>
 
             {post.image && (
-              <img src={post.image} alt={post.title} className="w-full h-48 object-cover" />
+              <div className="relative h-48 bg-slate-100">
+                <img src={post.image} alt={post.title} className="w-full h-full object-cover" />
+                {post.price > 0 && (
+                  <span className="absolute bottom-3 right-3 px-3 py-1 rounded-xl bg-[#F77F00] text-white text-xs font-bold shadow-md">
+                    ~{post.price} บาท
+                  </span>
+                )}
+              </div>
             )}
 
             <div className="p-4 space-y-2.5 flex-1">
-              <div className="flex items-center justify-between text-xs">
-                <span className="font-medium text-[#2D6A4F] truncate">📍 {post.restaurantName}</span>
-                <span className="font-bold text-[#F77F00] shrink-0 ml-2">~{post.price} บาท</span>
+              <div className="flex items-center justify-between text-xs text-slate-500">
+                <span className="truncate font-medium text-[#2D6A4F]">{post.restaurantName}</span>
+                {post.rating && (
+                  <span className="flex items-center gap-0.5 text-amber-500 font-bold shrink-0">
+                    <Star className="w-3.5 h-3.5 fill-amber-400" /> {post.rating}
+                  </span>
+                )}
               </div>
-
-              <h3 className="font-bold text-base text-slate-900 leading-snug">{post.title}</h3>
+              <h2 className="font-bold text-base text-slate-800 leading-snug">{post.title}</h2>
               <p className="text-xs text-slate-600 leading-relaxed">{post.content}</p>
             </div>
 
@@ -3808,35 +4092,36 @@ function CommunityPage({
               <div className="flex items-center gap-4">
                 <button
                   onClick={() => handleToggleLike(post.id)}
-                  className={`flex items-center gap-1.5 font-semibold transition ${
-                    post.liked ? 'text-rose-600' : 'text-slate-500 hover:text-rose-500'
+                  className={`flex items-center gap-1 font-semibold transition ${
+                    post.liked ? 'text-rose-500' : 'text-slate-500 hover:text-rose-500'
                   }`}
                 >
-                  <Heart className={`w-4 h-4 ${post.liked ? 'fill-rose-600' : ''}`} />
+                  <Heart className={`w-4 h-4 ${post.liked ? 'fill-rose-500' : ''}`} />
                   <span>{post.likes}</span>
                 </button>
-                <span className="flex items-center gap-1.5 text-slate-500 font-medium">
+                <span className="flex items-center gap-1 text-slate-500 font-medium">
                   <MessageCircle className="w-4 h-4" />
-                  <span>{post.comments?.length || 0} ความคิดเห็น</span>
+                  <span>{post.comments?.length || 0}</span>
                 </span>
               </div>
-
               <button
                 onClick={() => handleToggleSavePost(post.id)}
-                className={`p-1.5 rounded-lg transition ${
-                  post.saved ? 'text-[#F77F00] bg-orange-50' : 'text-slate-400 hover:bg-slate-100'
-                }`}
+                className="p-1.5 rounded-lg hover:bg-slate-50"
               >
-                <Bookmark className={`w-4 h-4 ${post.saved ? 'fill-[#F77F00]' : ''}`} />
+                <Bookmark
+                  className={`w-4 h-4 ${
+                    post.saved ? 'fill-[#F77F00] text-[#F77F00]' : 'text-slate-400'
+                  }`}
+                />
               </button>
             </div>
 
-            <div className="px-4 pb-4 pt-2 bg-[#FAF8F5]/70 space-y-2.5 border-t border-slate-100">
+            <div className="px-4 pb-4 pt-2 bg-[#FAF8F5]/70 space-y-2 border-t border-slate-100/80">
               {post.comments && post.comments.length > 0 && (
-                <div className="space-y-1.5 max-h-32 overflow-y-auto pr-1">
+                <div className="space-y-1.5 max-h-28 overflow-y-auto pr-1">
                   {post.comments.map((c) => (
-                    <div key={c.id} className="bg-white p-2 rounded-xl text-[11px] border border-slate-100">
-                      <span className="font-bold text-slate-800">{c.user}: </span>
+                    <div key={c.id} className="text-[11px] bg-white px-2.5 py-1.5 rounded-xl border border-slate-100">
+                      <span className="font-bold text-slate-700">{c.user}: </span>
                       <span className="text-slate-600">{c.text}</span>
                     </div>
                   ))}
@@ -3855,7 +4140,7 @@ function CommunityPage({
                 />
                 <button
                   type="submit"
-                  className="px-3 py-1.5 rounded-xl bg-[#1B4332] text-white text-xs font-semibold hover:bg-[#2D6A4F] transition"
+                  className="px-3 py-1.5 rounded-xl bg-[#1B4332] text-white text-xs font-semibold hover:bg-[#2D6A4F]"
                 >
                   ส่ง
                 </button>
@@ -3865,12 +4150,12 @@ function CommunityPage({
         ))}
       </div>
 
-      {showNewPostModal && (
+      {showCreateModal && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white rounded-3xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-6 space-y-4 shadow-2xl">
             <div className="flex items-center justify-between">
-              <h3 className="font-bold text-lg text-[#1B4332]">สร้างโพสต์รีวิว / แชร์เมนูประหยัดงบ</h3>
-              <button onClick={() => setShowNewPostModal(false)} className="p-1.5 rounded-full hover:bg-slate-100">
+              <h3 className="font-bold text-lg text-[#1B4332]">แชร์พิกัดหรือสูตรประหยัดงบ</h3>
+              <button onClick={() => setShowCreateModal(false)} className="p-1.5 rounded-full hover:bg-slate-100">
                 <X className="w-5 h-5" />
               </button>
             </div>
@@ -3883,13 +4168,11 @@ function CommunityPage({
                   onChange={(e) => setNewPost({ ...newPost, category: e.target.value })}
                   className="w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-[#FAF8F5]"
                 >
-                  {postCategories
-                    .filter((c) => c !== 'ทั้งหมด')
-                    .map((c) => (
-                      <option key={c} value={c}>
-                        {c}
-                      </option>
-                    ))}
+                  {categories.filter((c) => c !== 'ทั้งหมด').map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
                 </select>
               </div>
 
@@ -3900,7 +4183,7 @@ function CommunityPage({
                   required
                   value={newPost.title}
                   onChange={(e) => setNewPost({ ...newPost, title: e.target.value })}
-                  placeholder="เช่น ข้าวราดแกง 40 บาท หน้าตึกนวัตกรรม อิ่มมาก!"
+                  placeholder="เช่น ข้าวไข่เจียวทรงเครื่อง 45 บาท ตลาดนัด มศว"
                   className="w-full px-3 py-2.5 rounded-xl border border-slate-200"
                 />
               </div>
@@ -3912,7 +4195,7 @@ function CommunityPage({
                     type="text"
                     value={newPost.restaurantName}
                     onChange={(e) => setNewPost({ ...newPost, restaurantName: e.target.value })}
-                    placeholder="เช่น ตลาดนัด มศว"
+                    placeholder="เช่น ซอยประสานมิตร"
                     className="w-full px-3 py-2.5 rounded-xl border border-slate-200"
                   />
                 </div>
@@ -3928,54 +4211,61 @@ function CommunityPage({
                 </div>
               </div>
 
-              <div>
-                <label className="text-slate-600 font-medium block mb-1">เลือกรูปภาพประกอบ</label>
-                <div className="grid grid-cols-3 gap-2">
-                  {[
-                    {
-                      label: 'อาหารจานหลัก',
-                      url: 'https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&w=800&q=80'
-                    },
-                    {
-                      label: 'อาหารคลีน/สลัด',
-                      url: 'https://images.unsplash.com/photo-1512621776951-a57141f2eefd?auto=format&fit=crop&w=800&q=80'
-                    },
-                    {
-                      label: 'ก๋วยเตี๋ยว/เส้น',
-                      url: 'https://images.unsplash.com/photo-1555126634-323283e090fa?auto=format&fit=crop&w=800&q=80'
-                    }
-                  ].map((imgOpt) => (
+              {/* อัปโหลดรูปภาพจากเครื่อง (ไม่บังคับ) */}
+              <div className="space-y-2 bg-[#FAF8F5] p-3.5 rounded-2xl border border-slate-200/80">
+                <div className="flex items-center justify-between">
+                  <label className="text-slate-700 font-semibold flex items-center gap-1.5">
+                    <ImagePlus className="w-4 h-4 text-[#1B4332]" />
+                    <span>อัปโหลดรูปภาพประกอบ (ไม่บังคับ)</span>
+                  </label>
+                  {newPost.image && (
                     <button
                       type="button"
-                      key={imgOpt.label}
-                      onClick={() => setNewPost({ ...newPost, image: imgOpt.url })}
-                      className={`p-2 rounded-xl border text-[11px] font-medium transition ${
-                        newPost.image === imgOpt.url
-                          ? 'border-[#1B4332] bg-[#D8F3DC] text-[#1B4332]'
-                          : 'border-slate-200 text-slate-600'
-                      }`}
+                      onClick={() => setNewPost((prev) => ({ ...prev, image: '' }))}
+                      className="text-rose-500 hover:underline font-medium"
                     >
-                      {imgOpt.label}
+                      ลบรูปภาพ
                     </button>
-                  ))}
+                  )}
                 </div>
+
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={handleImageFileChange}
+                  disabled={isUploadingImage}
+                  className="block w-full text-xs text-slate-600 file:mr-3 file:py-2 file:px-3.5 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-[#1B4332] file:text-white hover:file:bg-[#2D6A4F] cursor-pointer"
+                />
+
+                {isUploadingImage && (
+                  <p className="text-[11px] text-[#2D6A4F]">กำลังปรับขนาดรูปภาพ...</p>
+                )}
+
+                {newPost.image && (
+                  <img
+                    src={newPost.image}
+                    alt="ตัวอย่างรูปภาพที่อัปโหลด"
+                    className="w-full h-40 object-cover rounded-xl border border-slate-200 mt-2"
+                  />
+                )}
               </div>
 
               <div>
-                <label className="text-slate-600 font-medium block mb-1">รายละเอียดรีวิว / เคล็ดลับประหยัดงบ *</label>
+                <label className="text-slate-600 font-medium block mb-1">รายละเอียด / รีวิว / ทริคประหยัดงบ *</label>
                 <textarea
-                  rows={3}
+                  rows="3"
                   required
                   value={newPost.content}
                   onChange={(e) => setNewPost({ ...newPost, content: e.target.value })}
-                  placeholder="เล่าความอร่อย ความคุ้มค่า หรือทริคการสั่งอาหารให้ประหยัดงบ..."
+                  placeholder="เล่าความอร่อย ความคุ้มค่า หรือวิธีจับคู่เมนู..."
                   className="w-full px-3 py-2.5 rounded-xl border border-slate-200"
                 />
               </div>
 
               <button
                 type="submit"
-                className="w-full py-3 rounded-xl bg-[#1B4332] hover:bg-[#2D6A4F] text-white text-sm font-semibold transition"
+                disabled={isUploadingImage}
+                className="w-full py-3 rounded-xl bg-[#1B4332] hover:bg-[#2D6A4F] disabled:opacity-60 text-white text-sm font-semibold transition"
               >
                 เผยแพร่โพสต์
               </button>
@@ -3988,10 +4278,11 @@ function CommunityPage({
 }
 
 // ============================================================================
-// 7. PROFILE PAGE
+// 7. PROFILE & SAVED ITEMS PAGE (พร้อมปุ่มออกจากระบบ Logout)
 // ============================================================================
 
 function ProfilePage({
+  currentUser,
   profile,
   setProfile,
   healthMetrics,
@@ -4004,19 +4295,19 @@ function ProfilePage({
   onAddFoodToLog,
   foodLog,
   workouts,
-  onResetDemoData,
-  onReopenOnboarding,
+  onClearAccountActivity,
+  onLogout,
   showToast
 }) {
   const [isEditing, setIsEditing] = useState(false);
   const [draftProfile, setDraftProfile] = useState(profile);
-  const [profileTab, setProfileTab] = useState('restaurants');
+  const [savedTab, setSavedTab] = useState('restaurants');
 
   useEffect(() => {
     setDraftProfile(profile);
   }, [profile]);
 
-  const savedRestaurants = useMemo(
+  const savedRestaurantsList = useMemo(
     () => restaurants.filter((r) => savedRestaurantIds.includes(r.id)),
     [restaurants, savedRestaurantIds]
   );
@@ -4025,82 +4316,90 @@ function ProfilePage({
     e.preventDefault();
     setProfile({
       ...draftProfile,
-      name: draftProfile.name.trim() || 'นิสิต มศว',
-      dailyBudget: Number(draftProfile.dailyBudget) || 150,
       age: Number(draftProfile.age) || 20,
       height: Number(draftProfile.height) || 170,
-      weight: Number(draftProfile.weight) || 65
+      weight: Number(draftProfile.weight) || 65,
+      dailyBudget: Number(draftProfile.dailyBudget) || 150
     });
     setIsEditing(false);
-    showToast('บันทึกข้อมูลโปรไฟล์และงบประมาณเรียบร้อยแล้ว!');
-  };
-
-  const togglePrefTag = (tag) => {
-    setDraftProfile((prev) => {
-      const exists = prev.preferences.includes(tag);
-      return {
-        ...prev,
-        preferences: exists ? prev.preferences.filter((t) => t !== tag) : [...prev.preferences, tag]
-      };
-    });
+    showToast('บันทึกข้อมูลส่วนตัวและงบประมาณเรียบร้อยแล้ว!');
   };
 
   return (
     <div className="space-y-6">
-      <div className="bg-white rounded-3xl p-5 sm:p-6 border border-slate-100 shadow-xs">
+      <div className="bg-white rounded-3xl p-6 border border-slate-100 shadow-xs">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="flex items-center gap-4">
-            <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-[#1B4332] to-[#52B788] text-white font-bold text-2xl flex items-center justify-center shadow-md shrink-0">
-              {(profile.name || 'มศ').slice(0, 2)}
+            <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-[#1B4332] to-[#2D6A4F] text-white flex items-center justify-center text-2xl font-bold shadow-md">
+              {(profile.name || currentUser || 'S').charAt(0).toUpperCase()}
             </div>
             <div>
               <div className="flex flex-wrap items-center gap-2">
-                <h1 className="text-xl font-bold text-slate-900">{profile.name || 'นิสิต มศว'}</h1>
-                <span className="text-xs font-medium px-2.5 py-0.5 rounded-full bg-[#D8F3DC] text-[#1B4332]">
-                  {profile.faculty}
+                <h1 className="text-xl font-bold text-slate-800">{profile.name || currentUser}</h1>
+                <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-[#D8F3DC] text-[#1B4332]">
+                  @{currentUser}
                 </span>
               </div>
-              <p className="text-xs text-slate-500 mt-1">{profile.bio}</p>
-              <div className="flex flex-wrap gap-1.5 mt-2">
-                {profile.preferences.map((pref) => (
-                  <span
-                    key={pref}
-                    className="text-[10px] font-semibold px-2.5 py-0.5 rounded-md bg-orange-50 text-[#F77F00] border border-orange-200/60"
-                  >
-                    #{pref}
-                  </span>
-                ))}
-              </div>
+              <p className="text-xs text-slate-500 mt-0.5">{profile.faculty}</p>
+              <p className="text-xs text-slate-600 mt-1">{profile.bio}</p>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2 self-start md:self-center">
             <button
-              onClick={() => setIsEditing(!isEditing)}
-              className="px-4 py-2.5 rounded-xl bg-[#1B4332] text-white text-xs font-semibold hover:bg-[#2D6A4F] transition"
+              onClick={() => {
+                setDraftProfile(profile);
+                setIsEditing(!isEditing);
+              }}
+              className="px-4 py-2.5 rounded-xl bg-[#F4F1EA] hover:bg-[#D8F3DC] text-[#1B4332] text-xs font-semibold flex items-center gap-1.5 transition"
             >
-              {isEditing ? 'ยกเลิกการแก้ไข' : 'แก้ไขโปรไฟล์ & งบประมาณ'}
+              <Edit3 className="w-4 h-4" />
+              <span>{isEditing ? 'ยกเลิกแก้ไข' : 'แก้ไขโปรไฟล์'}</span>
             </button>
             <button
-              onClick={onReopenOnboarding}
-              className="px-3.5 py-2.5 rounded-xl bg-emerald-50 text-[#1B4332] border border-emerald-200 text-xs font-semibold hover:bg-emerald-100 transition"
+              onClick={onClearAccountActivity}
+              className="px-3.5 py-2.5 rounded-xl bg-slate-50 hover:bg-amber-50 text-slate-600 hover:text-amber-700 border border-slate-200 text-xs font-semibold flex items-center gap-1.5 transition"
             >
-              ตั้งค่าเริ่มต้นใหม่
+              <RotateCcw className="w-4 h-4" />
+              <span>ล้างประวัติบัญชีนี้</span>
             </button>
             <button
-              onClick={onResetDemoData}
-              className="px-3.5 py-2.5 rounded-xl bg-slate-100 text-slate-600 text-xs font-medium hover:bg-rose-50 hover:text-rose-600 transition flex items-center gap-1.5"
+              onClick={onLogout}
+              className="px-4 py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 text-xs font-semibold flex items-center gap-1.5 transition"
             >
-              <RotateCcw className="w-3.5 h-3.5" /> รีเซ็ตข้อมูลตัวอย่าง
+              <LogOut className="w-4 h-4" />
+              <span>ออกจากระบบ</span>
             </button>
           </div>
         </div>
 
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-6 pt-5 border-t border-slate-100 text-center">
+          <div className="p-3 rounded-2xl bg-[#FAF8F5]">
+            <p className="text-[11px] text-slate-500">งบค่าอาหาร/วัน</p>
+            <p className="text-lg font-bold text-[#F77F00]">{profile.dailyBudget} ฿</p>
+          </div>
+          <div className="p-3 rounded-2xl bg-[#FAF8F5]">
+            <p className="text-[11px] text-slate-500">BMI ปัจจุบัน</p>
+            <p className="text-lg font-bold text-[#1B4332]">{healthMetrics.bmi}</p>
+          </div>
+          <div className="p-3 rounded-2xl bg-[#FAF8F5]">
+            <p className="text-[11px] text-slate-500">เป้าหมายพลังงาน</p>
+            <p className="text-lg font-bold text-slate-800">{healthMetrics.targetCalories} kcal</p>
+          </div>
+          <div className="p-3 rounded-2xl bg-[#FAF8F5]">
+            <p className="text-[11px] text-slate-500">รายการที่บันทึกไว้</p>
+            <p className="text-lg font-bold text-[#2D6A4F]">
+              {savedRestaurantIds.length + savedBudgetMeals.length} รายการ
+            </p>
+          </div>
+        </div>
+
         {isEditing && (
-          <form onSubmit={handleSaveProfile} className="mt-6 pt-6 border-t border-slate-100 space-y-4 text-xs">
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <form onSubmit={handleSaveProfile} className="mt-6 pt-5 border-t border-slate-100 space-y-4 text-xs">
+            <h3 className="font-bold text-sm text-[#1B4332]">แก้ไขข้อมูลส่วนตัวและเป้าหมาย</h3>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
               <div>
-                <label className="text-slate-600 font-medium block mb-1">ชื่อที่แสดง</label>
+                <label className="text-slate-500 block mb-1">ชื่อ-นามสกุล / ชื่อเล่น</label>
                 <input
                   type="text"
                   value={draftProfile.name}
@@ -4109,7 +4408,7 @@ function ProfilePage({
                 />
               </div>
               <div>
-                <label className="text-slate-600 font-medium block mb-1">คณะ / หน่วยงาน</label>
+                <label className="text-slate-500 block mb-1">คณะ / วิทยาลัย</label>
                 <input
                   type="text"
                   value={draftProfile.faculty}
@@ -4118,16 +4417,34 @@ function ProfilePage({
                 />
               </div>
               <div>
-                <label className="text-slate-600 font-medium block mb-1">งบค่าอาหารต่อวัน (บาท)</label>
+                <label className="text-slate-500 block mb-1">งบค่าอาหารต่อวัน (บาท)</label>
                 <input
                   type="number"
                   value={draftProfile.dailyBudget}
                   onChange={(e) => setDraftProfile({ ...draftProfile, dailyBudget: e.target.value })}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 font-bold text-[#F77F00]"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200"
                 />
               </div>
               <div>
-                <label className="text-slate-600 font-medium block mb-1">เป้าหมายสุขภาพ</label>
+                <label className="text-slate-500 block mb-1">น้ำหนัก (กก.)</label>
+                <input
+                  type="number"
+                  value={draftProfile.weight}
+                  onChange={(e) => setDraftProfile({ ...draftProfile, weight: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200"
+                />
+              </div>
+              <div>
+                <label className="text-slate-500 block mb-1">ส่วนสูง (ซม.)</label>
+                <input
+                  type="number"
+                  value={draftProfile.height}
+                  onChange={(e) => setDraftProfile({ ...draftProfile, height: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200"
+                />
+              </div>
+              <div>
+                <label className="text-slate-500 block mb-1">เป้าหมาย</label>
                 <select
                   value={draftProfile.goal}
                   onChange={(e) => setDraftProfile({ ...draftProfile, goal: e.target.value })}
@@ -4138,86 +4455,63 @@ function ProfilePage({
                   <option value="gain">เพิ่มกล้ามเนื้อ</option>
                 </select>
               </div>
-            </div>
-
-            <div>
-              <label className="text-slate-600 font-medium block mb-1.5">ความชอบด้านอาหาร (เลือกได้หลายข้อ)</label>
-              <div className="flex flex-wrap gap-2">
-                {['ประหยัดงบ', 'โปรตีนสูง', 'ไม่หวาน', 'อาหารคลีน', 'รสจัด', 'ไม่ทานเนื้อวัว'].map((tag) => {
-                  const active = draftProfile.preferences.includes(tag);
-                  return (
-                    <button
-                      type="button"
-                      key={tag}
-                      onClick={() => togglePrefTag(tag)}
-                      className={`px-3 py-1.5 rounded-xl font-medium border transition ${
-                        active
-                          ? 'bg-[#1B4332] text-white border-[#1B4332]'
-                          : 'bg-[#FAF8F5] text-slate-600 border-slate-200'
-                      }`}
-                    >
-                      {tag}
-                    </button>
-                  );
-                })}
+              <div className="sm:col-span-2 lg:col-span-3">
+                <label className="text-slate-500 block mb-1">แนะนำตัวสั้นๆ / สไตล์การกิน</label>
+                <input
+                  type="text"
+                  value={draftProfile.bio}
+                  onChange={(e) => setDraftProfile({ ...draftProfile, bio: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200"
+                />
               </div>
             </div>
-
-            <button
-              type="submit"
-              className="px-6 py-2.5 rounded-xl bg-[#F77F00] text-white font-semibold hover:bg-[#e07200] transition"
-            >
-              บันทึกการเปลี่ยนแปลง
-            </button>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setIsEditing(false)}
+                className="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 font-medium"
+              >
+                ยกเลิก
+              </button>
+              <button
+                type="submit"
+                className="px-5 py-2 rounded-xl bg-[#1B4332] text-white font-semibold hover:bg-[#2D6A4F]"
+              >
+                บันทึกการเปลี่ยนแปลง
+              </button>
+            </div>
           </form>
         )}
       </div>
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white rounded-2xl p-4 border border-slate-100">
-          <p className="text-xs text-slate-500">งบอาหารต่อวัน</p>
-          <p className="text-xl font-bold text-[#F77F00] mt-1">{profile.dailyBudget} บาท</p>
-        </div>
-        <div className="bg-white rounded-2xl p-4 border border-slate-100">
-          <p className="text-xs text-slate-500">BMI / เป้าหมายพลังงาน</p>
-          <p className="text-xl font-bold text-[#1B4332] mt-1">
-            {healthMetrics.bmi} • {healthMetrics.targetCalories} kcal
-          </p>
-        </div>
-        <div className="bg-white rounded-2xl p-4 border border-slate-100">
-          <p className="text-xs text-slate-500">รายการอาหารที่บันทึกวันนี้</p>
-          <p className="text-xl font-bold text-slate-800 mt-1">{foodLog.length} มื้อ</p>
-        </div>
-        <div className="bg-white rounded-2xl p-4 border border-slate-100">
-          <p className="text-xs text-slate-500">กิจกรรมออกกำลังกาย</p>
-          <p className="text-xl font-bold text-emerald-700 mt-1">{workouts.length} ครั้ง</p>
-        </div>
-      </div>
-
-      <div className="bg-white rounded-3xl p-5 sm:p-6 border border-slate-100 shadow-xs space-y-5">
-        <div className="flex gap-2 border-b border-slate-100 pb-3">
+      <div className="bg-white rounded-3xl p-5 sm:p-6 border border-slate-100 shadow-xs space-y-4">
+        <div className="flex items-center gap-2 border-b border-slate-100 pb-3">
           <button
-            onClick={() => setProfileTab('restaurants')}
+            onClick={() => setSavedTab('restaurants')}
             className={`px-4 py-2 rounded-xl text-xs font-semibold transition ${
-              profileTab === 'restaurants' ? 'bg-[#1B4332] text-white' : 'bg-[#F4F1EA] text-slate-600'
+              savedTab === 'restaurants'
+                ? 'bg-[#1B4332] text-white'
+                : 'bg-[#FAF8F5] text-slate-600 hover:bg-[#D8F3DC]'
             }`}
           >
-            ร้านโปรดที่บันทึกไว้ ({savedRestaurants.length})
+            ร้านโปรดที่บันทึกไว้ ({savedRestaurantsList.length})
           </button>
           <button
-            onClick={() => setProfileTab('meals')}
+            onClick={() => setSavedTab('meals')}
             className={`px-4 py-2 rounded-xl text-xs font-semibold transition ${
-              profileTab === 'meals' ? 'bg-[#1B4332] text-white' : 'bg-[#F4F1EA] text-slate-600'
+              savedTab === 'meals'
+                ? 'bg-[#1B4332] text-white'
+                : 'bg-[#FAF8F5] text-slate-600 hover:bg-[#D8F3DC]'
             }`}
           >
             เมนูประหยัดงบที่บันทึกไว้ ({savedBudgetMeals.length})
           </button>
         </div>
 
-        {profileTab === 'restaurants' ? (
-          savedRestaurants.length > 0 ? (
+        {savedTab === 'restaurants' ? (
+          savedRestaurantsList.length > 0 ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              {savedRestaurants.map((rest) => (
+              {savedRestaurantsList.map((rest) => (
                 <RestaurantCard
                   key={rest.id}
                   restaurant={rest}
@@ -4228,7 +4522,9 @@ function ProfilePage({
               ))}
             </div>
           ) : (
-            <p className="text-xs text-slate-400 py-6 text-center">ยังไม่มีร้านโปรดที่บันทึกไว้</p>
+            <div className="text-center py-8 text-xs text-slate-400">
+              ยังไม่มีร้านอาหารที่บันทึกไว้ กดไอคอน Bookmark ที่หน้าร้านเพื่อเก็บไว้ดูภายหลังได้เลย
+            </div>
           )
         ) : savedBudgetMeals.length > 0 ? (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -4251,7 +4547,7 @@ function ProfilePage({
                     onClick={() => onAddFoodToLog(meal)}
                     className="px-3 py-1.5 rounded-xl bg-[#1B4332] text-white text-xs font-semibold"
                   >
-                    + กินวันนี้
+                    บันทึกกิน
                   </button>
                   <button
                     onClick={() => onToggleSaveBudgetMeal(meal)}
@@ -4264,7 +4560,9 @@ function ProfilePage({
             ))}
           </div>
         ) : (
-          <p className="text-xs text-slate-400 py-6 text-center">ยังไม่มีเมนูประหยัดงบที่บันทึกไว้</p>
+          <div className="text-center py-8 text-xs text-slate-400">
+            ยังไม่มีเมนูประหยัดงบที่บันทึกไว้ ไปที่หน้า "วางแผนงบอาหาร" แล้วกดบันทึกเมนูที่ชอบได้เลย
+          </div>
         )}
       </div>
     </div>
